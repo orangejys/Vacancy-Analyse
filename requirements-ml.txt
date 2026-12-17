@@ -1,0 +1,2 @@
+# Необязательная нейросетевая часть. Для CPU см. README.
+sentence-transformers>=5,<6

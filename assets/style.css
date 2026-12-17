@@ -1,0 +1,371 @@
+:root {
+  color-scheme: light;
+  --app-page: #edf4f1;
+  --app-surface: #ffffff;
+  --app-subtle: #f3f8f6;
+  --app-ink: #172f2a;
+  --app-muted: #48635b;
+  --app-line: #b7ccc4;
+  --app-accent: #006451;
+  --app-action: #006b56;
+  --app-action-hover: #005140;
+  --app-on-action: #ffffff;
+  --app-accent-soft: #dcefe8;
+  --app-focus: #00745d;
+  --app-shadow: #16392d10;
+}
+
+html[data-telegram-theme="dark"] {
+  color-scheme: dark;
+  --app-page: #10211d;
+  --app-surface: #172d27;
+  --app-subtle: #1d3831;
+  --app-ink: #eef9f4;
+  --app-muted: #b9d1c8;
+  --app-line: #52736a;
+  --app-accent: #a0e9ce;
+  --app-action: #a0e9ce;
+  --app-action-hover: #c1f3df;
+  --app-on-action: #10392c;
+  --app-accent-soft: #26473d;
+  --app-focus: #a0e9ce;
+  --app-shadow: #00000028;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-telegram-theme]) {
+    color-scheme: dark;
+    --app-page: #10211d;
+    --app-surface: #172d27;
+    --app-subtle: #1d3831;
+    --app-ink: #eef9f4;
+    --app-muted: #b9d1c8;
+    --app-line: #52736a;
+    --app-accent: #a0e9ce;
+    --app-action: #a0e9ce;
+    --app-action-hover: #c1f3df;
+    --app-on-action: #10392c;
+    --app-accent-soft: #26473d;
+    --app-focus: #a0e9ce;
+    --app-shadow: #00000028;
+  }
+}
+
+html body,
+html body gradio-app {
+  background: var(--app-page);
+}
+
+body .gradio-container {
+  --background-fill-primary: var(--app-surface);
+  --background-fill-secondary: var(--app-subtle);
+  --body-text-color: var(--app-ink);
+  --body-text-color-subdued: var(--app-muted);
+  --block-background-fill: var(--app-surface);
+  --block-border-color: var(--app-line);
+  --block-label-text-color: var(--app-muted);
+  --block-label-background-fill: transparent;
+  --block-info-text-color: var(--app-muted);
+  --block-title-text-color: var(--app-ink);
+  --border-color-primary: var(--app-line);
+  --input-background-fill: var(--app-subtle);
+  --input-background-fill-focus: var(--app-surface);
+  --input-border-color: var(--app-line);
+  --input-border-color-focus: var(--app-focus);
+  --input-placeholder-color: var(--app-muted);
+  --checkbox-background-color: var(--app-subtle);
+  --checkbox-background-color-selected: var(--app-action);
+  --checkbox-border-color: var(--app-line);
+  --checkbox-label-text-color: var(--app-ink);
+  --color-accent: var(--app-focus);
+  --link-text-color: var(--app-accent);
+
+  width: 100%;
+  max-width: 760px !important;
+  margin-inline: auto !important;
+  padding: calc(28px + var(--app-inset-top, 0px))
+    calc(28px + var(--app-inset-right, 0px))
+    calc(36px + var(--app-inset-bottom, 0px))
+    calc(28px + var(--app-inset-left, 0px)) !important;
+  color: var(--app-ink);
+  background: var(--app-page);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.gradio-container .main.fill_width {
+  padding: 0;
+}
+
+.gradio-container .plain-html,
+.gradio-container .plain-html .html-container {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.search-header {
+  padding: 0 0 4px;
+}
+
+.search-header .dataset {
+  margin: 0 0 8px;
+  color: var(--app-accent);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.dataset span {
+  margin-inline: 3px;
+}
+
+.search-header h1 {
+  margin: 0;
+  color: var(--app-ink);
+  font-size: clamp(29px, 6vw, 48px);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+}
+
+.search-header .intro {
+  margin: 8px 0 0;
+  color: var(--app-muted);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.gradio-container #search-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  overflow: visible;
+  background: var(--app-surface);
+  border: 1px solid var(--app-line);
+  border-radius: 18px;
+  box-shadow: 0 8px 24px var(--app-shadow);
+}
+
+.gradio-container #search-form .form,
+.gradio-container #search-form #query {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.gradio-container #search-form #query {
+  padding: 0;
+}
+
+.gradio-container #query label > span {
+  padding-inline: 0;
+  background: transparent;
+  color: var(--app-ink);
+}
+
+.gradio-container #search-form textarea,
+.gradio-container #search-form input:not([type="checkbox"]) {
+  color: var(--app-ink);
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.gradio-container #search-form :is(textarea, input)::placeholder {
+  color: var(--app-muted);
+  opacity: 1;
+}
+
+.gradio-container #search-examples {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gradio-container #search-examples button,
+.gradio-container #telegram-fullscreen {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--app-line);
+  border-radius: 10px;
+  background: var(--app-accent-soft);
+  color: var(--app-accent);
+  font-size: 13px;
+  box-shadow: none;
+}
+
+.gradio-container #search-examples button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.gradio-container #search-examples button:hover,
+.gradio-container #telegram-fullscreen:hover {
+  border-color: var(--app-accent);
+}
+
+.gradio-container #search-filters,
+.gradio-container #about-data {
+  color: var(--app-ink);
+  background: var(--app-surface);
+  border: 1px solid var(--app-line);
+  border-radius: 11px;
+  box-shadow: none;
+}
+
+.gradio-container #search-form #search-submit {
+  min-height: 46px;
+  color: var(--app-on-action);
+  background: var(--app-action);
+  border: 1px solid var(--app-action);
+  border-radius: 11px;
+  font-size: 16px;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+.gradio-container #search-form #search-submit:hover {
+  background: var(--app-action-hover);
+}
+
+.gradio-container :is(button, input, textarea, a, summary):focus-visible {
+  outline: 2px solid var(--app-focus);
+  outline-offset: 2px;
+}
+
+html:not([data-telegram-signed-in]) #telegram-ai,
+html:not([data-telegram-can-fullscreen]) #telegram-fullscreen {
+  display: none;
+}
+
+.gradio-container #telegram-fullscreen {
+  width: max-content;
+  align-self: flex-end;
+}
+
+#results .result-state {
+  margin: 0;
+  padding: 14px 16px;
+  color: var(--app-muted);
+  background: var(--app-subtle);
+  border: 1px dashed var(--app-line);
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.answer {
+  padding: 6px 0 2px;
+}
+
+.answer h2 {
+  margin: 0;
+  color: var(--app-ink);
+  font-size: 23px;
+  font-weight: 720;
+  line-height: 1.25;
+}
+
+.answer p,
+.job-card p {
+  margin: 8px 0;
+  line-height: 1.55;
+}
+
+.answer p {
+  color: var(--app-muted);
+  white-space: pre-line;
+}
+
+.job-card {
+  margin-top: 12px;
+  padding: 18px;
+  color: var(--app-ink);
+  background: var(--app-surface);
+  border: 1px solid var(--app-line);
+  border-radius: 15px;
+  overflow-wrap: anywhere;
+}
+
+.card-top,
+.card-bottom,
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.card-top,
+.card-bottom {
+  justify-content: space-between;
+}
+
+.job-card h3 {
+  flex: 1 1 220px;
+  margin: 0;
+  color: var(--app-ink);
+  font-size: clamp(18px, 4vw, 21px);
+  line-height: 1.3;
+}
+
+.similarity,
+.tags span {
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--app-accent);
+  background: var(--app-accent-soft);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.job-card .company {
+  margin: 5px 0 10px;
+  font-weight: 650;
+}
+
+.job-card .meta,
+.job-card .muted,
+.job-card .excerpt {
+  color: var(--app-muted);
+  font-size: 14px;
+}
+
+.job-card details {
+  margin-top: 14px;
+  font-size: 14px;
+}
+
+.job-card summary {
+  color: var(--app-accent);
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.job-card .excerpt {
+  white-space: pre-wrap;
+}
+
+.card-bottom {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--app-line);
+}
+
+.card-bottom a {
+  color: var(--app-accent);
+  font-size: 14px;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 540px) {
+  body .gradio-container {
+    padding: calc(14px + var(--app-inset-top, 0px))
+      calc(12px + var(--app-inset-right, 0px))
+      calc(22px + var(--app-inset-bottom, 0px))
+      calc(12px + var(--app-inset-left, 0px)) !important;
+  }
+
+  .gradio-container #search-form,
+  .job-card {
+    padding: 13px;
+  }
+}
