@@ -6,7 +6,7 @@ from vacancy_app.service import VacancyService
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Проверка поиска и RAG без интерфейса")
-    parser.add_argument("query")
+    parser.add_argument("query", nargs="?", default="")
     parser.add_argument("--profile", default="")
     parser.add_argument("--level", choices=["all", "junior", "middle", "senior", "unknown"], default="all")
     parser.add_argument("--remote", action="store_true")
@@ -18,7 +18,12 @@ if __name__ == "__main__":
     if result.notice:
         print(result.notice)
     for hit in result.hits:
-        print(f"\n{hit.score:.3f} | {hit.job['title']} | {hit.job['location']}\n{hit.job['source']}: {hit.job['url']}")
+        score = f"{hit.score:.3f} | " if hit.score > 0 else ""
+        job = hit.job
+        print(f"\n{score}{job['title']} | {job['location']}")
+        print(f"{job['source']}: {job['url']}")
+        if hit.skills_to_learn:
+            print("Что подтянуть:", ", ".join(hit.skills_to_learn))
     if result.ai:
         import json
         print(json.dumps(result.ai, indent=2, ensure_ascii=False))

@@ -41,11 +41,16 @@ def safe_url(url: str) -> str:
 
 SOURCE_NAME = "Работа России"
 API_URL = "https://opendata.trudvsem.ru/api/v1/vacancies"
-DEFAULT_QUERIES = ["программист", "Python", "аналитик данных", "DevOps", "тестировщик"]
+DEFAULT_QUERIES = [
+    "программист", "Python", "аналитик данных", "DevOps", "тестировщик",
+    "системный аналитик", "системный администратор", "backend", "машинное обучение",
+    "разработчик", "инженер-программист", "Java", "frontend", "Linux", "аналитик 1С",
+    "информационная безопасность", "автоматизация тестирования",
+]
 RU_IT_TITLE = re.compile(
     r"программист|разработчик|тестировщик|аналитик.*данн|системн.*аналитик|"
     r"бизнес.*аналитик|системн.*администратор|инженер.*(?:программ|тестир)|"
-    r"машинн.*обучен|data (?:analyst|engineer|scientist)|devops|backend|frontend|"
+    r"машинн.*обучен|специалист.*информационн.*безопасност|инженер.*информационн.*безопасност|data (?:analyst|engineer|scientist)|devops|backend|frontend|"
     r"full.?stack|software|developer|python|java|(?:^|\s)(?:ml|qa)(?:\s|$)", re.I,
 )
 

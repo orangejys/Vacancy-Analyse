@@ -107,15 +107,22 @@ body .gradio-container {
   padding: 0 0 4px;
 }
 
-.search-header .dataset {
-  margin: 0 0 8px;
-  color: var(--app-accent);
-  font-size: 13px;
-  font-weight: 650;
+.heading-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
-.dataset span {
-  margin-inline: 3px;
+.bot-avatar {
+  flex: none;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.search-header .dataset {
+  margin: 8px 0 0;
+  color: var(--app-muted);
+  font-size: 14px;
 }
 
 .search-header h1 {
@@ -127,11 +134,11 @@ body .gradio-container {
   line-height: 1.12;
 }
 
-.search-header .intro {
-  margin: 8px 0 0;
-  color: var(--app-muted);
-  font-size: 15px;
-  line-height: 1.5;
+.examples-label {
+  margin: 0;
+  color: var(--app-ink);
+  font-size: 14px;
+  font-weight: 650;
 }
 
 .gradio-container #search-form {
@@ -180,8 +187,7 @@ body .gradio-container {
   gap: 6px;
 }
 
-.gradio-container #search-examples button,
-.gradio-container #telegram-fullscreen {
+.gradio-container #search-examples button {
   min-height: 36px;
   padding: 6px 10px;
   border: 1px solid var(--app-line);
@@ -197,8 +203,7 @@ body .gradio-container {
   white-space: nowrap;
 }
 
-.gradio-container #search-examples button:hover,
-.gradio-container #telegram-fullscreen:hover {
+.gradio-container #search-examples button:hover {
   border-color: var(--app-accent);
 }
 
@@ -231,14 +236,8 @@ body .gradio-container {
   outline-offset: 2px;
 }
 
-html:not([data-telegram-signed-in]) #telegram-ai,
-html:not([data-telegram-can-fullscreen]) #telegram-fullscreen {
+html:not([data-telegram-signed-in]) #telegram-ai {
   display: none;
-}
-
-.gradio-container #telegram-fullscreen {
-  width: max-content;
-  align-self: flex-end;
 }
 
 #results .result-state {
@@ -323,24 +322,28 @@ html:not([data-telegram-can-fullscreen]) #telegram-fullscreen {
 
 .job-card .meta,
 .job-card .muted,
-.job-card .excerpt {
+.ranking-note {
   color: var(--app-muted);
   font-size: 14px;
 }
 
-.job-card details {
-  margin-top: 14px;
+.job-card .skills,
+.job-card .skills-to-learn,
+.job-card .vacancy-preview {
+  color: var(--app-ink);
   font-size: 14px;
 }
 
-.job-card summary {
-  color: var(--app-accent);
-  cursor: pointer;
-  font-weight: 650;
+.job-card .skills-to-learn {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--app-accent-soft);
 }
 
-.job-card .excerpt {
-  white-space: pre-wrap;
+.job-card .vacancy-preview {
+  padding: 9px 10px;
+  border-left: 2px solid var(--app-line);
+  background: var(--app-subtle);
 }
 
 .card-bottom {

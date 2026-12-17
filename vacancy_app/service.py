@@ -23,8 +23,10 @@ class VacancyService:
         hits = self.retriever.search(query, profile, level, remote_only, location)
         if not hits:
             return SearchResult([], "В этой базе подходящих вакансий не найдено. Попробуй изменить запрос или фильтры.")
-        result = SearchResult(hits, f"Найдено {len(hits)} вакансий для рассмотрения. Проверь требования и ограничения региона в первоисточнике.")
-        if use_llm:
+        ranked = bool((query or "").strip() or (profile or "").strip())
+        summary = (f"Показано по запросу: {len(hits)}." if ranked else f"Из последних публикаций: {len(hits)}.")
+        result = SearchResult(hits, summary)
+        if use_llm and ranked:
             try:
                 result.ai = rag.explain(query, profile, hits, self.settings.openrouter_key,
                     self.settings.llm_model, {"level": level, "remote_only": remote_only, "location": location})

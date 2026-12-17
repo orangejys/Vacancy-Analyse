@@ -2,7 +2,7 @@ import hashlib
 import json
 import os
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
@@ -11,7 +11,7 @@ import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
 
 from .db import load_corpus
-from .skills import expand_query, extract_skills
+from .skills import expand_query, extract_skills, required_skills
 
 
 @lru_cache(maxsize=1)
@@ -33,6 +33,7 @@ class Hit:
     score: float
     matched: list[str]
     other_mentions: list[str]
+    skills_to_learn: list[str] = field(default_factory=list)
 
 
 class Retriever:
@@ -70,15 +71,53 @@ class Retriever:
 
     def search(self, query: str, profile="", level="all", remote_only=False, location="", top_k=5) -> list[Hit]:
         query = (query or "").strip()
-        profile = profile or ""
-        location = location or ""
+        profile = (profile or "").strip()
+        location = (location or "").strip().casefold()
         level = level or "all"
-        if not query:
-            raise ValueError("Напиши, какую работу ты ищешь")
         if len(query) > 2000 or len(profile) > 2000 or len(location) > 120:
             raise ValueError("Запрос и профиль: до 2000 символов, регион: до 120")
         if self.vectors is None:
             return []
+        limit = max(1, min(int(top_k), 10))
+        if not (query or profile):
+            recent = sorted(
+                self.jobs.values(),
+                key=lambda job: (job["posted_at"][:10], job["fetched_at"]),
+                reverse=True,
+            )
+            ranked = ((job, " ".join(job["description"].split()[:160]), 0.0) for job in recent)
+        else:
+            ranked = self._rank(query, profile)
+        candidate = extract_skills(profile)
+        hits = []
+        seen_roles = set()
+        for job, snippet, score in ranked:
+            role_key = (job["company"].casefold(), job["title"].casefold())
+            if role_key in seen_roles:
+                continue
+            if level != "all" and job["level"] != level:
+                continue
+            if remote_only and not job["remote"]:
+                continue
+            if location and location not in job["location"].casefold():
+                continue
+            mentioned = extract_skills(job["description"])
+            required = required_skills(job["description"]) if candidate else set()
+            matched_required = required & candidate
+            to_learn = []
+            if len(matched_required) >= 2 and len(matched_required) * 3 >= len(required) * 2:
+                to_learn = sorted(required - candidate)[:3]
+            hits.append(Hit(
+                job=job, snippet=snippet, score=score,
+                matched=sorted(mentioned & candidate), other_mentions=sorted(mentioned - candidate),
+                skills_to_learn=to_learn,
+            ))
+            seen_roles.add(role_key)
+            if len(hits) >= limit:
+                break
+        return hits
+
+    def _rank(self, query: str, profile: str):
         text = query + ("\nНавыки кандидата: " + profile if profile.strip() else "")
         query_lexical = self.vectorizer.transform([expand_query(text)])
         lexical_scores = (self.lexical_vectors @ query_lexical.T).toarray().ravel()
@@ -89,7 +128,7 @@ class Retriever:
             # A semantic model always has nearest neighbours, even for an unrelated
             # question. Require some lexical evidence in this small demo corpus.
             if lexical_scores.max() < 0.025:
-                return []
+                return
             with self.lock:
                 query_vector = self.model.encode("query: " + text, normalize_embeddings=True, convert_to_numpy=True)
             # Normalized vectors: dot product = cosine similarity.
@@ -98,30 +137,7 @@ class Retriever:
             eligible = semantic_scores >= 0.77
             # Exact technology names are useful alongside cross-language meaning.
             scores = 0.65 * semantic_scores + 0.35 * lexical_scores
-        best = {}
-        seen_roles = set()
         for i in np.argsort(-scores, kind="stable"):
-            score = float(scores[i])
-            if not eligible[i]:
-                continue
-            chunk = self.chunks[int(i)]
-            job = self.jobs[chunk["vacancy_id"]]
-            role_key = (job["company"].casefold(), job["title"].casefold())
-            if job["id"] in best or role_key in seen_roles:
-                continue
-            if level != "all" and job["level"] != level:
-                continue
-            if remote_only and not job["remote"]:
-                continue
-            if location.strip() and location.casefold().strip() not in job["location"].casefold():
-                continue
-            mentioned = extract_skills(job["description"])
-            candidate = extract_skills(profile)
-            best[job["id"]] = Hit(
-                job=job, snippet=chunk["text"], score=score,
-                matched=sorted(mentioned & candidate), other_mentions=sorted(mentioned - candidate),
-            )
-            seen_roles.add(role_key)
-            if len(best) >= max(1, min(int(top_k), 10)):
-                break
-        return list(best.values())
+            if eligible[i]:
+                chunk = self.chunks[int(i)]
+                yield self.jobs[chunk["vacancy_id"]], chunk["text"], float(scores[i])

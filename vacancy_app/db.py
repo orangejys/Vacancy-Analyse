@@ -1,8 +1,14 @@
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .policy import is_russian_record
+
+VACANCY_COLUMNS = (
+    "id", "source", "url", "title", "company", "location", "country_code", "region_code",
+    "salary", "description", "level", "remote", "posted_at", "fetched_at", "active",
+)
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -61,20 +67,32 @@ def init_db(path: Path):
                 con.execute(f"ALTER TABLE vacancies ADD COLUMN {field} TEXT NOT NULL DEFAULT ''")
 
 
-def replace_source(path: Path, source: str, jobs: list[dict], fetched_at: str):
-    """Atomically replace ONE complete fetched source page; don't mix snapshots."""
+
+def sync_timestamp(value: str) -> datetime:
+    stamp = datetime.fromisoformat(value)
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
+
+
+def replace_source(path: Path, source: str, jobs: list[dict], fetched_at: str, *, reject_older=False) -> bool:
+    """Replace one source atomically, retaining a more recent snapshot when asked."""
     if not jobs:
         raise ValueError(f"{source}: нет IT-вакансий; предыдущая база сохранена")
     if any(not is_russian_record(job) or job.get("source") != source for job in jobs):
         raise ValueError("В базе разрешены только вакансии с подтверждённым российским регионом")
     init_db(path)
     with connect(path) as con:
+        con.execute("BEGIN IMMEDIATE")
+        if reject_older:
+            last = con.execute("SELECT synced_at FROM sync_log WHERE source=?", (source,)).fetchone()
+            if last and sync_timestamp(last["synced_at"]) > sync_timestamp(fetched_at):
+                return False
         con.execute("DELETE FROM vacancies WHERE source=?", (source,))
+        columns = ",".join(VACANCY_COLUMNS)
+        placeholders = ",".join("?" for _ in VACANCY_COLUMNS)
         for job in jobs:
-            fields = list(job)
             con.execute(
-                f"INSERT INTO vacancies ({','.join(fields)}) VALUES ({','.join('?' for _ in fields)})",
-                list(job.values()),
+                f"INSERT INTO vacancies ({columns}) VALUES ({placeholders})",
+                [job[column] for column in VACANCY_COLUMNS],
             )
             prefix = f"{job['title']} | {job['company']} | {job['location']} | {job['level']}\n"
             # Overlapping passages keep a requirement near a passage boundary.
@@ -88,6 +106,7 @@ def replace_source(path: Path, source: str, jobs: list[dict], fetched_at: str):
         # Remove legacy international data only after a valid import succeeds.
         con.execute("DELETE FROM vacancies WHERE country_code != 'RU' OR region_code = ''")
         con.execute("DELETE FROM sync_log WHERE source NOT IN (SELECT DISTINCT source FROM vacancies)")
+    return True
 
 
 def load_corpus(path: Path):

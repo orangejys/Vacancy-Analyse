@@ -12,9 +12,6 @@
       const content = app.contentSafeAreaInset?.[side] ?? 0;
       root.style.setProperty(`--app-inset-${side}`, `${safe + content}px`);
     }
-    root.toggleAttribute('data-telegram-can-fullscreen', Boolean(
-      !app.isFullscreen && app.isVersionAtLeast('8.0') && typeof app.requestFullscreen === 'function'
-    ));
   };
 
   root.toggleAttribute('data-telegram-signed-in', Boolean(app.initData));

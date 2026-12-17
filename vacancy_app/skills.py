@@ -4,7 +4,7 @@ import re
 ALIASES = {
     "Python": ["python", "питон"], "SQL": ["sql"],
     "PostgreSQL": ["postgresql", "postgres"], "Java": ["java"],
-    "JavaScript": ["javascript", "js"], "TypeScript": ["typescript"],
+    "JavaScript": ["javascript", "js"],
     "C++": ["c++"], "C#": ["c#"], "Go": ["golang", "go"],
     "Ruby": ["ruby", "rails"], "Docker": ["docker"],
     "Kubernetes": ["kubernetes", "k8s"], "Linux": ["linux"],
@@ -15,9 +15,17 @@ ALIASES = {
     "React": ["react", "reactjs"], "AWS": ["aws"],
     "Azure": ["azure"], "Terraform": ["terraform"],
     "Excel": ["excel"], "Power BI": ["power bi", "powerbi"],
-    "Tableau": ["tableau"], "Airflow": ["airflow"],
-    "Spark": ["spark", "pyspark"], "Kafka": ["kafka"],
+    "Tableau": ["tableau"], "Airflow": ["airflow", "apacheairflow"],
+    "Spark": ["spark", "pyspark"], "Kafka": ["kafka", "apachekafka"],
     "Machine Learning": ["machine learning", "ml", "машинное обучение"],
+    "pytest": ["pytest", "py.test"], "CI/CD": ["ci/cd"], "Jenkins": ["jenkins"],
+    "Redis": ["redis"], "MongoDB": ["mongodb"], "ClickHouse": ["clickhouse"],
+    "OpenCV": ["opencv"], "Elasticsearch": ["elasticsearch"], "REST": ["rest", "restful"],
+    "Postman": ["postman"], "Jira": ["jira"], "Hadoop": ["hadoop"],
+    "NLP": ["nlp"], "LLM": ["llm"], "Kotlin": ["kotlin"],
+    "YTsaurus": ["ytsaurus"], "MuJoCo": ["mujoco"], "Isaac Lab": ["isaaclab", "isaac lab"],
+    "HTTP": ["http", "https"], "Flask": ["flask"], "Swift": ["swift"], "GraphQL": ["graphql"],
+    "gRPC": ["grpc"], "RabbitMQ": ["rabbitmq"], "TypeScript": ["typescript", "ts"],
     "1С": ["1с", "1c", "1с:предприятие"],
 }
 
@@ -27,6 +35,39 @@ def extract_skills(text: str) -> set[str]:
         skill for skill, names in ALIASES.items()
         if any(re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", text, re.I) for name in names)
     }
+
+
+REQUIREMENT_HEADING = re.compile(
+    r"^(?:требования(?: к кандидату)?|квалификация|обязательные навыки|мы ждём, что вы)\s*:",
+    re.IGNORECASE,
+)
+NON_REQUIRED_HEADING = re.compile(
+    r"^(?:обязанности|график|занятость|условия|опыт работы \(лет\)|"
+    r"навыки из объявления|желательно|будет плюсом(?:, если вы)?|будет преимуществом)\s*(?::|$)",
+    re.IGNORECASE,
+)
+OPTIONAL_OR_ALTERNATIVE = re.compile(
+    r"желательн|приветствуется|будет плюсом|преимуществом|необязательн|не требуется|"
+    r"\bили\b|\band/or\b|\bor\b",
+    re.IGNORECASE,
+)
+
+
+def required_skills(description: str) -> set[str]:
+    """Take known technologies from explicitly named requirements sections."""
+    result = set()
+    in_requirements = False
+    for line in description.splitlines():
+        line = line.strip().lstrip("•*- ")
+        heading = REQUIREMENT_HEADING.match(line)
+        if heading:
+            in_requirements = True
+            line = line[heading.end():].strip()
+        elif NON_REQUIRED_HEADING.match(line):
+            in_requirements = False
+        if in_requirements and not OPTIONAL_OR_ALTERNATIVE.search(line):
+            result.update(extract_skills(line))
+    return result
 
 
 def detect_level(title: str) -> str:
