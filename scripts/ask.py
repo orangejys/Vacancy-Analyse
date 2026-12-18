@@ -3,7 +3,6 @@ import argparse
 from vacancy_app.config import settings
 from vacancy_app.service import VacancyService
 
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Проверка поиска и RAG без интерфейса")
     parser.add_argument("query", nargs="?", default="")

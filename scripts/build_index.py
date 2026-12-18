@@ -1,7 +1,6 @@
 from vacancy_app.config import settings
 from vacancy_app.retrieval import Retriever
 
-
 if __name__ == "__main__":
     index = Retriever(settings.db_path, settings.backend, settings.embedding_model)
     print(f"Backend: {index.backend}; вакансий: {len(index.jobs)}; фрагментов: {len(index.chunks)}")

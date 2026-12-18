@@ -11,13 +11,8 @@ from vacancy_app.config import settings
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 """Run separately: python bot.py. No aiogram dependency: plain Telegram Bot API."""
-import asyncio
 import logging
-from urllib.parse import urlparse
 
-import httpx
-
-from vacancy_app.config import settings
 from vacancy_app.service import VacancyService
 
 # httpx request logs contain a Telegram token in their URL; keep them disabled.

@@ -14,7 +14,6 @@ from vacancy_app.ingest import RU_IT_TITLE, plain_text
 from vacancy_app.policy import HH_SOURCE
 from vacancy_app.skills import detect_level
 
-
 RSS_URL = "https://hh.ru/search/vacancy/rss"
 QUERIES = (
     "Python", "Java", "разработчик", "тестировщик", "DevOps",
@@ -95,7 +94,7 @@ def parse_feed(payload, now, cutoff):
                       or fields.get("зарплата") or "Не указана",
             "description": description or title,
             "level": detect_level(title),
-            "remote": int(bool(re.search(r"удал[её]нн|дистанционн|remote", title, re.I))),
+            "remote": int(bool(re.search(r"удал[её]нн|дистанционн|remote", title, re.IGNORECASE))),
             "posted_at": published.isoformat(),
             "fetched_at": now.isoformat(),
             "active": 1,

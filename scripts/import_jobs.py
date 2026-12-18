@@ -3,7 +3,7 @@ import argparse
 import gzip
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from sqlite3 import DatabaseError
 from time import sleep
@@ -13,10 +13,24 @@ from xml.etree.ElementTree import ParseError
 import httpx
 
 from vacancy_app.config import MOSCOW_TIMEZONE, settings
-from vacancy_app.db import VACANCY_COLUMNS, connect, init_db, replace_source, sync_timestamp
-from vacancy_app.habr_feed import RSS_URL, SOURCE_NAME as HABR_NAME, normalize_habr
-from vacancy_app.hh_api import API_URL as HH_API_URL, fetch_vacancies as fetch_hh_vacancies
-from vacancy_app.ingest import API_URL, DEFAULT_QUERIES, SOURCE_NAME, normalize_trudvsem, safe_url
+from vacancy_app.db import (
+    VACANCY_COLUMNS,
+    connect,
+    init_db,
+    replace_source,
+    sync_timestamp,
+)
+from vacancy_app.habr_feed import RSS_URL, normalize_habr
+from vacancy_app.habr_feed import SOURCE_NAME as HABR_NAME
+from vacancy_app.hh_api import API_URL as HH_API_URL
+from vacancy_app.hh_api import fetch_vacancies as fetch_hh_vacancies
+from vacancy_app.ingest import (
+    API_URL,
+    DEFAULT_QUERIES,
+    SOURCE_NAME,
+    normalize_trudvsem,
+    safe_url,
+)
 from vacancy_app.policy import HH_SOURCE, is_russian_record
 
 SOURCES = {
@@ -143,7 +157,7 @@ def refresh_sources(chosen, args, *, force=False) -> list[str]:
     failed = []
     for key in chosen:
         source = ONLINE[key]
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         stamp = now.isoformat()
         try:
             with connect(settings.db_path) as con:
