@@ -2,7 +2,7 @@
 
 import re
 
-# These are mentions, not an automatic list of mandatory requirements.
+
 ALIASES = {
     "Python": ["python", "питон"], "SQL": ["sql"],
     "PostgreSQL": ["postgresql", "postgres"], "Java": ["java"],
@@ -61,7 +61,7 @@ OPTIONAL_OR_ALTERNATIVE = re.compile(
 
 
 def required_skills(description: str) -> set[str]:
-    r"""Take known technologies from explicitly named requirements sections.
+    r"""Возьмите известные технологии из явно обозначенных разделов требований.
 
     >>> sorted(required_skills('Требования: Python, SQL\nБудет плюсом:\nDocker'))
     ['Python', 'SQL']
@@ -99,7 +99,7 @@ def detect_level(title: str) -> str:
 
 
 def expand_query(text: str) -> str:
-    """Small transparent RU→EN vocabulary for the lexical baseline only.
+    """Небольшой прозрачный словарь RU→EN предназначен только для базового уровня лексики.
 
     >>> 'backend' in expand_query('бэкенд разработчик')
     True

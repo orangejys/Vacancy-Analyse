@@ -58,6 +58,5 @@ class VacancyService:
             except rag.ExplanationError as exc:
                 result.notice = f"{exc} Показаны результаты поиска по базе."
             except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError):
-                # Do not log request URLs, headers, raw provider errors or personal prompts.
                 result.notice = "AI-объяснение недоступно. Показаны результаты поиска по базе."
         return result

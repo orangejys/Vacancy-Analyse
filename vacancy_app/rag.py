@@ -38,11 +38,11 @@ ERROR_MESSAGES = {
 
 
 class ExplanationError(ValueError):
-    """Short safe diagnostic for the interface and CLI."""
+    """Короткая безопасная диагностика интерфейса и командной строки"""
 
 
 class OutputLimitError(ExplanationError):
-    """The provider stopped generation at the token limit."""
+    """Провайдер остановил генерацию, достигнув предела токенов"""
 
 
 def requirements_excerpt(description: str) -> str:

@@ -133,17 +133,16 @@ class Retriever:
             scores = lexical_scores
             eligible = scores >= 0.04
         else:
-            # A semantic model always has nearest neighbours, even for an unrelated
-            # question. Require some lexical evidence in this small demo corpus.
+            
             if lexical_scores.max() < 0.025:
                 return
             with self.lock:
                 query_vector = self.model.encode("query: " + text, normalize_embeddings=True, convert_to_numpy=True)
-            # Normalized vectors: dot product = cosine similarity.
+            
             semantic_scores = self.vectors @ query_vector
-            # A starting cutoff, NOT a calibrated probability. Tune on labelled queries.
+     
             eligible = semantic_scores >= 0.77
-            # Exact technology names are useful alongside cross-language meaning.
+
             scores = 0.65 * semantic_scores + 0.35 * lexical_scores
         for i in np.argsort(-scores, kind="stable"):
             if eligible[i]:
