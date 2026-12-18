@@ -33,7 +33,8 @@ def bot_avatar():
 
 def render_result(result, profile=""):
     if not result.hits:
-        return f'<p class="result-state" role="status">{escape(result.summary)}</p>'
+        summary = f"{result.summary} {result.notice}".strip()
+        return f'<p class="result-state" role="status">{escape(summary)}</p>'
 
     parts = [f'<div class="answer"><h2>Подборка вакансий</h2><p>{escape(result.summary)}</p></div>']
     if any(hit.score > 0 for hit in result.hits):
@@ -91,14 +92,25 @@ def create_ui(service: VacancyService):
 
     def run(query, profile, level, remote, location, use_llm, init_data):
         query, profile, location = query or "", profile or "", location or ""
-        use_llm = use_llm and bool(query.strip() or profile.strip())
-        try:
-            if use_llm:
+        ranked = bool(query.strip() or profile.strip())
+        notice = ""
+        if use_llm and ranked:
+            try:
                 if not ready_ai:
-                    raise ValueError("AI-объяснение ещё не настроено. Поиск доступен без него.")
+                    raise ValueError("AI-объяснение ещё не настроено.")
                 user_id = verify_init_data(init_data, cfg.bot_token)
                 limiter.take(user_id)
-            return render_result(service.search(query, profile, level, remote, location, use_llm), profile)
+            except ValueError as exc:
+                notice = str(exc)
+                use_llm = False
+            except (KeyError, TypeError):
+                notice = "Открой Mini App заново через Telegram-бота."
+                use_llm = False
+        try:
+            result = service.search(query, profile, level, remote, location, use_llm)
+            if notice:
+                result.notice = notice
+            return render_result(result, profile)
         except (ValueError, KeyError, TypeError) as exc:
             raise gr.Error(str(exc)) from None
 
@@ -146,6 +158,7 @@ def create_ui(service: VacancyService):
                 )
             use_llm = gr.Checkbox(
                 label="Объяснить подборку с помощью ИИ (OpenRouter)",
+                info="Для объяснения введи запрос или укажи навыки.",
                 value=False,
                 visible=ready_ai,
                 elem_id="telegram-ai",

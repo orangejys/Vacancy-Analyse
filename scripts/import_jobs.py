@@ -14,12 +14,13 @@ from vacancy_app.config import settings
 from vacancy_app.db import VACANCY_COLUMNS, connect, init_db, replace_source, sync_timestamp
 from vacancy_app.habr_feed import RSS_URL, SOURCE_NAME as HABR_NAME, normalize_habr
 from vacancy_app.ingest import API_URL, DEFAULT_QUERIES, SOURCE_NAME, normalize_trudvsem, safe_url
-from vacancy_app.policy import is_russian_record
+from vacancy_app.policy import HH_SOURCE, is_russian_record
 
 SOURCES = {
     SOURCE_NAME: {"trudvsem.ru", "www.trudvsem.ru"},
     HABR_NAME: {"career.habr.com"},
     "Вакансии Яндекса": {"yandex.ru"},
+    HH_SOURCE: {"hh.ru", "www.hh.ru"},
 }
 ONLINE = {"trudvsem": SOURCE_NAME, "habr": HABR_NAME}
 
@@ -43,8 +44,15 @@ def validate_snapshot(snapshot: dict) -> list[dict]:
                 raise ValueError("Некорректные поля вакансии в снимке")
             if job.get("source") != source or not is_russian_record(job):
                 raise ValueError("Снимок содержит запись без российского региона")
-            if urlparse(safe_url(job["url"])).hostname not in SOURCES[source]:
+            url = urlparse(safe_url(job["url"]))
+            if url.hostname not in SOURCES[source]:
                 raise ValueError("Ссылка ведёт на другой источник")
+            if source == HH_SOURCE:
+                vacancy_id = url.path.removeprefix("/vacancy/")
+                if not url.path.startswith("/vacancy/") or not vacancy_id.isascii() or not vacancy_id.isdigit():
+                    raise ValueError("Для hh.ru нужна ссылка на конкретную вакансию")
+                if job["id"] != f"hh:{vacancy_id}":
+                    raise ValueError("ID записи hh.ru должен совпадать с ID в ссылке")
             if job["id"] in seen_jobs:
                 raise ValueError("Повторяющийся ID в снимке")
             seen_jobs.add(job["id"])

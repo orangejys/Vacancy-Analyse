@@ -1,5 +1,7 @@
 import re
 
+HH_SOURCE = "hh.ru"
+
 
 def is_russian_record(job: dict) -> bool:
     """Country + a region code from the Russian source, never text-language guessing."""
