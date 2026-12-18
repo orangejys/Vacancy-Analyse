@@ -236,8 +236,40 @@ body .gradio-container {
   outline-offset: 2px;
 }
 
-html:not([data-telegram-signed-in]) #telegram-ai {
-  display: none;
+.gradio-container #telegram-ai input[type="checkbox"] {
+  position: relative;
+  appearance: none;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--app-line);
+  border-radius: 999px;
+  background: var(--app-subtle);
+}
+
+.gradio-container #telegram-ai input[type="checkbox"]::after {
+  position: absolute;
+  inset: 2px auto auto 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--app-muted);
+  content: "";
+}
+
+.gradio-container #telegram-ai input[type="checkbox"]:checked {
+  border-color: var(--app-action);
+  background: var(--app-action);
+}
+
+.gradio-container #telegram-ai input[type="checkbox"]:checked::after {
+  transform: translateX(16px);
+  background: var(--app-on-action);
+}
+
+#results {
+  scroll-margin-top: calc(12px + var(--app-inset-top, 0px));
 }
 
 #results .result-state {

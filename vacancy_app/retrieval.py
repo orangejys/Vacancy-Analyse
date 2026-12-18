@@ -69,7 +69,7 @@ class Retriever:
                     temp_path = temp.name
                 os.replace(temp_path, cache)
 
-    def search(self, query: str, profile="", level="all", remote_only=False, location="", top_k=5) -> list[Hit]:
+    def search(self, query: str, profile="", level="all", remote_only=False, location="", top_k=10) -> list[Hit]:
         query = (query or "").strip()
         profile = (profile or "").strip()
         location = (location or "").strip().casefold()

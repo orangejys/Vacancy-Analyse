@@ -14,7 +14,6 @@
     }
   };
 
-  root.toggleAttribute('data-telegram-signed-in', Boolean(app.initData));
   syncTheme();
   syncViewport();
   app.onEvent('themeChanged', syncTheme);

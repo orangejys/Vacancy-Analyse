@@ -2,7 +2,6 @@ import json
 
 import httpx
 
-from .policy import HH_SOURCE
 from .retrieval import Hit
 from .skills import NON_REQUIRED_HEADING, REQUIREMENT_HEADING
 
@@ -70,11 +69,11 @@ def build_context(hits: list[Hit]) -> list[dict]:
         passage=hit.snippet[:MAX_PASSAGE_CHARS],
         requirements=requirements_excerpt(hit.job["description"]),
         matched_skills=hit.matched, skills_to_learn=hit.skills_to_learn,
-    ) for hit in hits if hit.job["source"] != HH_SOURCE]
+    ) for hit in hits]
 
 
 def validate_answer(data: dict, hits: list[Hit]) -> dict:
-    allowed = {hit.job["id"] for hit in hits if hit.job["source"] != HH_SOURCE}
+    allowed = {hit.job["id"] for hit in hits}
     if not isinstance(data, dict) or not isinstance(data.get("summary"), str) or not data["summary"].strip():
         raise ExplanationError("Модель вернула ответ без итогового текста.")
     rows = data.get("recommendations")
@@ -164,8 +163,6 @@ def explain(query: str, profile: str, hits: list[Hit], key: str, model: str, fil
     if not hits:
         raise ExplanationError("Для объяснения нужны найденные вакансии.")
     context = build_context(hits)
-    if not context:
-        raise ExplanationError("В подборке только карточки hh.ru. Для них доступно сравнение навыков по базе.")
     if not key or not model:
         raise ExplanationError("Заполни OPENROUTER_API_KEY и OPENROUTER_MODEL в .env.")
 

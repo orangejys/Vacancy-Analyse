@@ -1,10 +1,12 @@
 import os
 from dataclasses import dataclass
+from datetime import timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
+MOSCOW_TIMEZONE = timezone(timedelta(hours=3))
 load_dotenv(ROOT / ".env")
 
 
@@ -19,6 +21,7 @@ class Settings:
     mini_app_url: str = os.getenv("MINI_APP_URL", "")
     # Set only for a public, paid LLM deployment. Read the README first.
     allow_public_llm: bool = os.getenv("ALLOW_PUBLIC_LLM", "false").lower() == "true"
+    hh_access_token: str = os.getenv("HH_ACCESS_TOKEN", "")
 
 
 settings = Settings()

@@ -1,18 +1,21 @@
 """Обновление российских IT-вакансий по API и RSS или импорт готового снимка."""
 import argparse
+import gzip
 import json
-from sqlite3 import DatabaseError
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from sqlite3 import DatabaseError
+from time import sleep
 from urllib.parse import urlparse
 from xml.etree.ElementTree import ParseError
 
 import httpx
 
-from vacancy_app.config import settings
+from vacancy_app.config import MOSCOW_TIMEZONE, settings
 from vacancy_app.db import VACANCY_COLUMNS, connect, init_db, replace_source, sync_timestamp
 from vacancy_app.habr_feed import RSS_URL, SOURCE_NAME as HABR_NAME, normalize_habr
+from vacancy_app.hh_api import API_URL as HH_API_URL, fetch_vacancies as fetch_hh_vacancies
 from vacancy_app.ingest import API_URL, DEFAULT_QUERIES, SOURCE_NAME, normalize_trudvsem, safe_url
 from vacancy_app.policy import HH_SOURCE, is_russian_record
 
@@ -22,7 +25,9 @@ SOURCES = {
     "Вакансии Яндекса": {"yandex.ru"},
     HH_SOURCE: {"hh.ru", "www.hh.ru"},
 }
-ONLINE = {"trudvsem": SOURCE_NAME, "habr": HABR_NAME}
+ONLINE = {"trudvsem": SOURCE_NAME, "habr": HABR_NAME, "hh": HH_SOURCE}
+WATCH_INTERVAL = 30 * 60
+IMPORT_ERRORS = (httpx.HTTPError, ParseError, DatabaseError, ValueError, KeyError, TypeError, OSError, EOFError)
 
 
 def validate_snapshot(snapshot: dict) -> list[dict]:
@@ -59,31 +64,44 @@ def validate_snapshot(snapshot: dict) -> list[dict]:
     return batches
 
 
-def fetch_jobs(queries: list[str], fetched_at: str, pages: int = 3, days: int = 60) -> list[dict]:
+def fetch_jobs(queries: list[str] | None, fetched_at: str, pages: int = 60, days: int = 365) -> list[dict]:
     modified_from = datetime.fromisoformat(fetched_at) - timedelta(days=days)
     updated_since = modified_from.strftime("%Y-%m-%dT%H:%M:%SZ")
     earliest_posted = updated_since[:10]
+    searches = [(query, {"text": query}) for query in queries or DEFAULT_QUERIES]
+    if not queries:
+        searches.insert(0, ("Сфера информационных технологий", {"industry": "InformationTechnology"}))
 
-    def fetch_query(query: str) -> dict:
+    def get_page(params: dict):
+        for attempt in range(3):
+            try:
+                response = client.get(API_URL, params=params)
+                response.raise_for_status()
+                return response.json()
+            except (httpx.TimeoutException, httpx.NetworkError):
+                if attempt == 2:
+                    raise
+                sleep(2 ** attempt)
+
+    def fetch_query(search: tuple[str, dict]) -> dict:
+        label, filters = search
         accepted = {}
         for page in range(pages):
-            response = client.get(API_URL, params={
-                "text": query, "limit": 100, "offset": page, "modifiedFrom": updated_since,
+            payload = get_page({
+                **filters, "limit": 100, "offset": page, "modifiedFrom": updated_since,
             })
-            response.raise_for_status()
-            payload = response.json()
             for job in normalize_trudvsem(payload, fetched_at):
                 if job["posted_at"][:10] >= earliest_posted:
                     accepted[job["id"]] = job
             if len(payload["results"]["vacancies"]) < 100:
                 break
-        print(f"{query} · принято {len(accepted)}")
+        print(f"{label} · принято {len(accepted)}")
         return accepted
 
     merged = {}
-    with httpx.Client(timeout=25, headers={"User-Agent": "ITVacancyAnalyzer-Educational/0.3"}) as client:
+    with httpx.Client(timeout=25, headers={"User-Agent": "ITVacancyAnalyzer-Educational/0.4"}) as client:
         with ThreadPoolExecutor(max_workers=3) as pool:
-            for accepted in pool.map(fetch_query, queries):
+            for accepted in pool.map(fetch_query, searches):
                 merged.update(accepted)
     return list(merged.values())
 
@@ -92,6 +110,22 @@ def fetch_habr(fetched_at: str) -> list[dict]:
     response = httpx.get(RSS_URL, timeout=25, follow_redirects=True)
     response.raise_for_status()
     return normalize_habr(response.content, fetched_at)
+
+
+def fetch_hh(fetched_at: str, days: int) -> list[dict]:
+    if not settings.hh_access_token:
+        raise ValueError("укажи токен приложения hh.ru в HH_ACCESS_TOKEN")
+    headers = {
+        "User-Agent": "ITVacancyAnalyzer-Educational/0.4",
+        "Authorization": f"Bearer {settings.hh_access_token}",
+    }
+    try:
+        with httpx.Client(base_url=HH_API_URL, timeout=25, headers=headers) as client:
+            return fetch_hh_vacancies(client, fetched_at, days)
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in (401, 403):
+            raise ValueError("API hh.ru отклонил доступ, проверь токен приложения и его разрешения") from None
+        raise
 
 
 def save_batch(batch: dict, allow_older: bool = False):
@@ -105,47 +139,78 @@ def save_batch(batch: dict, allow_older: bool = False):
         print(f"{source} · сохранено {len(batch['jobs'])}")
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Обновление базы российских IT-вакансий")
-    parser.add_argument("--source", choices=[*ONLINE, "all"], default="trudvsem")
-    parser.add_argument("--snapshot", type=Path, help="Импортировать готовый JSON без сети")
-    parser.add_argument("--query", action="append", help="Запрос для «Работы России»; можно повторить")
-    parser.add_argument("--pages", type=int, choices=range(1, 6), default=3, metavar="1–5")
-    parser.add_argument("--days", type=int, choices=range(1, 366), default=60, metavar="1–365")
-    parser.add_argument("--force", action="store_true", help="Пропустить шестичасовой интервал или восстановить старый JSON")
-    args = parser.parse_args()
-    errors = (httpx.HTTPError, ParseError, DatabaseError, ValueError, KeyError, TypeError, OSError)
-    init_db(settings.db_path)
-    if args.snapshot:
-        try:
-            snapshot = json.loads(args.snapshot.read_text(encoding="utf-8"))
-            for batch in validate_snapshot(snapshot):
-                save_batch(batch, allow_older=args.force)
-        except errors as exc:
-            raise SystemExit(f"Импорт снимка остановлен: {exc}") from None
-        return
-
-    now = datetime.now(timezone.utc)
-    stamp = now.isoformat()
-    chosen = ONLINE if args.source == "all" else (args.source,)
+def refresh_sources(chosen, args, *, force=False) -> list[str]:
     failed = []
     for key in chosen:
         source = ONLINE[key]
+        now = datetime.now(timezone.utc)
+        stamp = now.isoformat()
         try:
             with connect(settings.db_path) as con:
                 last = con.execute("SELECT synced_at FROM sync_log WHERE source=?", (source,)).fetchone()
-            if last and not args.force:
-                if now - sync_timestamp(last["synced_at"]) < timedelta(hours=6):
-                    print(f"{source} · снимок обновлялся менее 6 часов назад")
+            if last and not force:
+                sync_day = sync_timestamp(last["synced_at"]).astimezone(MOSCOW_TIMEZONE).date()
+                if sync_day == now.astimezone(MOSCOW_TIMEZONE).date():
+                    print(f"{source} · база уже обновлялась сегодня")
                     continue
             if key == "trudvsem":
-                jobs = fetch_jobs(args.query or DEFAULT_QUERIES, stamp, args.pages, args.days)
+                jobs = fetch_jobs(args.query, stamp, args.pages, args.days)
+            elif key == "hh":
+                jobs = fetch_hh(stamp, args.days)
             else:
                 jobs = fetch_habr(stamp)
             save_batch({"source": source, "fetched_at": stamp, "jobs": jobs})
-        except errors as exc:
+        except IMPORT_ERRORS as exc:
             failed.append(source)
             print(f"{source} · обновление не выполнено, сохранён предыдущий снимок ({exc})")
+    return failed
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Обновление базы российских IT-вакансий")
+    parser.add_argument("--source", choices=[*ONLINE, "all"], help="По умолчанию trudvsem, в режиме --watch — all")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--snapshot", type=Path, help="Импортировать готовый JSON или JSON.GZ без сети")
+    mode.add_argument("--watch", action="store_true", help="Проверять дату обновления каждые 30 минут")
+    parser.add_argument("--query", action="append", help="Запрос для «Работы России», можно повторить")
+    parser.add_argument("--pages", type=int, choices=range(1, 101), default=60, metavar="1–100",
+                        help="Страниц на запрос к «Работе России» (по умолчанию 60)")
+    parser.add_argument("--days", type=int, choices=range(1, 366), default=365, metavar="1–365",
+                        help="Глубина поиска для «Работы России» и hh.ru (по умолчанию 365 дней)")
+    parser.add_argument("--force", action="store_true", help="Обновить сразу или восстановить старый снимок")
+    args = parser.parse_args()
+    init_db(settings.db_path)
+    if args.snapshot:
+        opener = gzip.open if args.snapshot.suffix == ".gz" else open
+        try:
+            with opener(args.snapshot, "rt", encoding="utf-8") as stream:
+                snapshot = json.load(stream)
+            for batch in validate_snapshot(snapshot):
+                save_batch(batch, allow_older=args.force)
+        except IMPORT_ERRORS as exc:
+            raise SystemExit(f"Импорт снимка остановлен: {exc}") from None
+        return
+
+    source = args.source or ("all" if args.watch else "trudvsem")
+    if source == "all":
+        chosen = [key for key in ONLINE if key != "hh" or settings.hh_access_token]
+        if not settings.hh_access_token:
+            print("hh.ru · для обновления через API нужен HH_ACCESS_TOKEN")
+    else:
+        chosen = [source]
+    if args.watch:
+        print("Автообновление запущено. Остановка через Ctrl+C.")
+        try:
+            force = args.force
+            while True:
+                refresh_sources(chosen, args, force=force)
+                force = False
+                sleep(WATCH_INTERVAL)
+        except KeyboardInterrupt:
+            print("Автообновление остановлено.")
+        return
+
+    failed = refresh_sources(chosen, args, force=args.force)
     if failed:
         raise SystemExit("Не удалось обновить: " + ", ".join(failed))
 

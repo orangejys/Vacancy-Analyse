@@ -5,7 +5,8 @@ from textwrap import shorten
 
 import gradio as gr
 
-from .config import ROOT
+from .config import MOSCOW_TIMEZONE, ROOT
+from .db import sync_timestamp
 from .service import VacancyService
 from .telegram_auth import LLMLimiter, verify_init_data
 
@@ -21,6 +22,14 @@ EXAMPLES = (
     ("Тестирование", "Тестировщик Linux"),
 )
 INITIAL_RESULTS = '<p class="result-state">Нажми «Найти вакансии», чтобы открыть подборку.</p>'
+SCROLL_TO_RESULTS = """() => {
+    requestAnimationFrame(() => {
+        const results = document.getElementById('results');
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        results?.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+    });
+    return [];
+}"""
 
 
 def bot_avatar():
@@ -85,10 +94,34 @@ def create_ui(service: VacancyService):
     limiter = LLMLimiter()
     cfg = service.settings
     ready_ai = bool(cfg.openrouter_key and cfg.llm_model and cfg.bot_token and cfg.allow_public_llm)
-    jobs = service.retriever.jobs
-    has_remote = any(job["remote"] for job in jobs.values())
-    dates = "\n".join(f"- {row['source']} · {row['synced_at'][:10]}" for row in service.retriever.sync)
-    snapshot_info = f"Снимки источников\n\n{dates}" if dates else "База пока пуста."
+    avatar = bot_avatar()
+
+    def corpus_info():
+        index = service.retriever
+        header = f'''<header class="search-header">
+          <div class="heading-row">{avatar}<h1>Подбор IT-вакансий</h1></div>
+          <p class="dataset">Вакансий в базе: {len(index.jobs)}</p>
+        </header>'''
+        sources = "\n".join(
+            f"- {row['source']} · {sync_timestamp(row['synced_at']).astimezone(MOSCOW_TIMEZONE).date()}"
+            for row in index.sync
+        )
+        info = f"Снимки источников\n\n{sources}" if sources else "База пока пуста."
+        has_remote = any(job["remote"] for job in index.jobs.values())
+        return header, f"{info}\n\nАктуальность вакансии проверь по ссылке в карточке.", has_remote
+
+    def show_corpus_info():
+        header, info, has_remote = corpus_info()
+        return header, info, gr.update(visible=has_remote)
+
+    initial_header, initial_info, initial_has_remote = corpus_info()
+
+    def enable_ai_switch(init_data):
+        try:
+            verify_init_data(init_data, cfg.bot_token)
+        except (ValueError, KeyError, TypeError):
+            return gr.update()
+        return gr.update(interactive=True, info="ИИ получит запрос, указанные навыки и фрагменты вакансий.")
 
     def run(query, profile, level, remote, location, use_llm, init_data):
         query, profile, location = query or "", profile or "", location or ""
@@ -110,15 +143,12 @@ def create_ui(service: VacancyService):
             result = service.search(query, profile, level, remote, location, use_llm)
             if notice:
                 result.notice = notice
-            return render_result(result, profile)
+            return render_result(result, profile), *show_corpus_info()
         except (ValueError, KeyError, TypeError) as exc:
             raise gr.Error(str(exc)) from None
 
     with gr.Blocks(title="IT Vacancy Analyzer", analytics_enabled=False, fill_width=True) as demo:
-        gr.HTML(f'''<header class="search-header">
-          <div class="heading-row">{bot_avatar()}<h1>Подбор IT-вакансий</h1></div>
-          <p class="dataset">Вакансий в базе: {len(jobs)}</p>
-        </header>''', elem_classes="plain-html")
+        dataset = gr.HTML(initial_header, elem_classes="plain-html")
         with gr.Column(elem_id="search-form"):
             query = gr.Textbox(
                 label="Какую работу ты ищешь?",
@@ -128,6 +158,14 @@ def create_ui(service: VacancyService):
                 max_lines=5,
                 max_length=2000,
                 elem_id="query",
+            )
+            use_llm = gr.Checkbox(
+                label="Объяснить подборку с ИИ",
+                info=("Открой Mini App через Telegram, чтобы включить объяснения."
+                      if ready_ai else "AI-объяснение пока не настроено."),
+                value=False,
+                interactive=False,
+                elem_id="telegram-ai",
             )
             search = gr.Button("Найти вакансии", variant="primary", size="lg", elem_id="search-submit")
             gr.HTML('<p class="examples-label">Примеры запросов</p>', elem_classes="plain-html")
@@ -154,27 +192,29 @@ def create_ui(service: VacancyService):
                 remote = gr.Checkbox(
                     label="Только подтверждённая удалёнка",
                     value=False,
-                    visible=has_remote,
+                    visible=initial_has_remote,
                 )
-            use_llm = gr.Checkbox(
-                label="Объяснить подборку с помощью ИИ (OpenRouter)",
-                info="Для объяснения введи запрос или укажи навыки.",
-                value=False,
-                visible=ready_ai,
-                elem_id="telegram-ai",
-            )
-
         init_data = gr.Textbox(visible=False)
         output = gr.HTML(INITIAL_RESULTS, elem_id="results", elem_classes="plain-html")
         with gr.Accordion("О базе вакансий", open=False, elem_id="about-data"):
-            gr.Markdown(
-                f"{snapshot_info}\n\nАктуальность вакансии проверь по ссылке в карточке."
-            )
+            sources = gr.Markdown(initial_info)
 
         args = [query, profile, level, remote, location, use_llm, init_data]
-        search.click(run, inputs=args, outputs=output, api_name=False, concurrency_limit=2, show_progress="minimal")
-        query.submit(run, inputs=args, outputs=output, api_name=False, concurrency_limit=2, show_progress="minimal")
-        demo.load(fn=None, js="() => [window.Telegram?.WebApp?.initData || '']", outputs=init_data, api_name=False)
+        info_outputs = [dataset, sources, remote]
+        outputs = [output, *info_outputs]
+        gr.on(
+            [search.click, query.submit], run, inputs=args, outputs=outputs,
+            api_visibility="private", concurrency_limit=2, show_progress="minimal", show_progress_on=output,
+        ).success(fn=None, js=SCROLL_TO_RESULTS, queue=False, api_visibility="private")
+        demo.load(show_corpus_info, outputs=info_outputs, api_name=False, show_progress="hidden")
+        if ready_ai:
+            demo.load(
+                fn=None, js="() => [window.Telegram?.WebApp?.initData || '']", outputs=init_data,
+                api_visibility="private",
+            ).success(
+                enable_ai_switch, inputs=init_data, outputs=use_llm,
+                queue=False, show_progress="hidden", api_visibility="private",
+            )
     demo.queue(max_size=32)
     return demo
 

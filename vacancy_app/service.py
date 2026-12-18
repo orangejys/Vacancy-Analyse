@@ -1,9 +1,10 @@
 from dataclasses import dataclass
+from threading import Lock
 
 import httpx
 
 from . import rag
-from .policy import HH_SOURCE
+from .db import corpus_revision, init_db
 from .retrieval import Hit, Retriever
 
 
@@ -18,7 +19,20 @@ class SearchResult:
 class VacancyService:
     def __init__(self, settings):
         self.settings = settings
-        self.retriever = Retriever(settings.db_path, settings.backend, settings.embedding_model)
+        self._lock = Lock()
+        init_db(settings.db_path)
+        self._revision = corpus_revision(settings.db_path)
+        self._retriever = Retriever(settings.db_path, settings.backend, settings.embedding_model)
+
+    @property
+    def retriever(self) -> Retriever:
+        with self._lock:
+            cfg = self.settings
+            revision = corpus_revision(cfg.db_path)
+            if revision != self._revision:
+                self._retriever = Retriever(cfg.db_path, cfg.backend, cfg.embedding_model)
+                self._revision = revision
+            return self._retriever
 
     def search(self, query, profile="", level="all", remote_only=False, location="", use_llm=False):
         hits = self.retriever.search(query, profile, level, remote_only, location)
@@ -34,8 +48,6 @@ class VacancyService:
                 result.ai = rag.explain(query, profile, hits, self.settings.openrouter_key,
                     self.settings.llm_model, {"level": level, "remote_only": remote_only, "location": location})
                 result.summary = result.ai["summary"]
-                if any(hit.job["source"] == HH_SOURCE for hit in hits):
-                    result.notice = "Карточки hh.ru остались в подборке. OpenRouter пояснил вакансии из других источников."
             except rag.ExplanationError as exc:
                 result.notice = f"{exc} Показаны результаты поиска по базе."
             except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError):

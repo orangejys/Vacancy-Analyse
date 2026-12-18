@@ -18,6 +18,7 @@ requirements-dev.txt
 .pytest_cache/
 __pycache__/
 *.pyc
+.idea/
 
 .gradio/
 data/vacancies.db

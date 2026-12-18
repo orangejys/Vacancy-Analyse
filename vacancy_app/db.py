@@ -40,6 +40,11 @@ CREATE TABLE IF NOT EXISTS sync_log (
     synced_at TEXT NOT NULL,
     records INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS corpus_revision (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    version INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO corpus_revision VALUES (1, 0);
 """
 
 
@@ -71,6 +76,11 @@ def init_db(path: Path):
 def sync_timestamp(value: str) -> datetime:
     stamp = datetime.fromisoformat(value)
     return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
+
+
+def corpus_revision(path: Path) -> int:
+    with connect(path) as con:
+        return con.execute("SELECT version FROM corpus_revision WHERE id=1").fetchone()[0]
 
 
 def replace_source(path: Path, source: str, jobs: list[dict], fetched_at: str, *, reject_older=False) -> bool:
@@ -106,12 +116,14 @@ def replace_source(path: Path, source: str, jobs: list[dict], fetched_at: str, *
         # Remove legacy international data only after a valid import succeeds.
         con.execute("DELETE FROM vacancies WHERE country_code != 'RU' OR region_code = ''")
         con.execute("DELETE FROM sync_log WHERE source NOT IN (SELECT DISTINCT source FROM vacancies)")
+        con.execute("UPDATE corpus_revision SET version = version + 1 WHERE id=1")
     return True
 
 
 def load_corpus(path: Path):
     init_db(path)
     with connect(path) as con:
+        con.execute("BEGIN")
         jobs = {row["id"]: dict(row) for row in con.execute("SELECT * FROM vacancies WHERE active=1 AND country_code='RU' ORDER BY id") if is_russian_record(dict(row))}
         chunks = [dict(row) for row in con.execute(
             "SELECT chunks.* FROM chunks JOIN vacancies ON vacancies.id=chunks.vacancy_id "
