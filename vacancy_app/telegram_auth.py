@@ -10,7 +10,7 @@ from urllib.parse import parse_qsl
 
 
 def verify_init_data(raw: str, bot_token: str, now=None) -> int:
-    """Telegram HMAC validation; never trust initDataUnsafe as authentication."""
+    """Проверка HMAC для Telegram; никогда не доверяй initDataUnsafe как аутентификации."""
     if not raw or len(raw) > 16000 or not bot_token:
         raise ValueError("Открой приложение через Telegram-бота")
     pairs = parse_qsl(raw, keep_blank_values=True)
@@ -34,7 +34,7 @@ def verify_init_data(raw: str, bot_token: str, now=None) -> int:
 
 
 class LLMLimiter:
-    """Demo guard: 3 requests/minute/user, 100 calls/day/process total."""
+    """Защита демо-режима: 3 запроса в минуту на пользователя, всего 100 вызовов в сутки на процесс."""
     def __init__(self):
         """Подготовить счётчики запросов и блокировку."""
         self.users = defaultdict(deque)
