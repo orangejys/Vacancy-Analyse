@@ -1,4 +1,4 @@
-"""Optional temporary HTTPS demo: python preview.py. Prints a public URL."""
+"""Опциональное временное HTTPS-демо: python preview.py. Печатает публичный URL."""
 import os
 
 os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
