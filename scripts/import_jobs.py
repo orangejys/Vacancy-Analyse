@@ -1,4 +1,4 @@
-"""Обновление российских IT-вакансий по API и RSS или импорт готового снимка."""
+"""Обновление российских IT-вакансий по API «Работы России» или импорт готового снимка."""
 import argparse
 import gzip
 import json
@@ -8,26 +8,30 @@ from pathlib import Path
 from sqlite3 import DatabaseError
 from time import sleep
 from urllib.parse import urlparse
-from xml.etree.ElementTree import ParseError
 
 import httpx
 
 from vacancy_app.config import MOSCOW_TIMEZONE, settings
 from vacancy_app.db import VACANCY_COLUMNS, connect, init_db, replace_source, sync_timestamp
-from vacancy_app.habr_feed import RSS_URL, SOURCE_NAME as HABR_NAME, normalize_habr
-from vacancy_app.hh_api import API_URL as HH_API_URL, fetch_vacancies as fetch_hh_vacancies
 from vacancy_app.ingest import API_URL, DEFAULT_QUERIES, SOURCE_NAME, normalize_trudvsem, safe_url
 from vacancy_app.policy import HH_SOURCE, is_russian_record
 
 SOURCES = {
     SOURCE_NAME: {"trudvsem.ru", "www.trudvsem.ru"},
-    HABR_NAME: {"career.habr.com"},
+    "Хабр Карьера": {"career.habr.com"},
     "Вакансии Яндекса": {"yandex.ru"},
     HH_SOURCE: {"hh.ru", "www.hh.ru"},
 }
-ONLINE = {"trudvsem": SOURCE_NAME, "habr": HABR_NAME, "hh": HH_SOURCE}
+ONLINE = {"trudvsem": SOURCE_NAME}
 WATCH_INTERVAL = 30 * 60
-IMPORT_ERRORS = (httpx.HTTPError, ParseError, DatabaseError, ValueError, KeyError, TypeError, OSError, EOFError)
+IMPORT_ERRORS = (httpx.HTTPError, DatabaseError, ValueError, KeyError, TypeError, OSError, EOFError)
+
+
+class IncompleteTrudvsemFetch(ValueError):
+    def __init__(self, jobs: list[dict], interrupted_queries: int):
+        super().__init__(f"сбой сети в запросах: {interrupted_queries}")
+        self.jobs = jobs
+        self.interrupted_queries = interrupted_queries
 
 
 def validate_snapshot(snapshot: dict) -> list[dict]:
@@ -83,49 +87,35 @@ def fetch_jobs(queries: list[str] | None, fetched_at: str, pages: int = 60, days
                     raise
                 sleep(2 ** attempt)
 
-    def fetch_query(search: tuple[str, dict]) -> dict:
+    def fetch_query(search: tuple[str, dict]) -> tuple[dict, bool]:
         label, filters = search
         accepted = {}
         for page in range(pages):
-            payload = get_page({
-                **filters, "limit": 100, "offset": page, "modifiedFrom": updated_since,
-            })
+            try:
+                payload = get_page({
+                    **filters, "limit": 100, "offset": page, "modifiedFrom": updated_since,
+                })
+            except (httpx.TimeoutException, httpx.NetworkError) as exc:
+                print(f"{label} · страница {page + 1} · {type(exc).__name__} · принято {len(accepted)}")
+                return accepted, True
             for job in normalize_trudvsem(payload, fetched_at):
                 if job["posted_at"][:10] >= earliest_posted:
                     accepted[job["id"]] = job
             if len(payload["results"]["vacancies"]) < 100:
                 break
         print(f"{label} · принято {len(accepted)}")
-        return accepted
+        return accepted, False
 
     merged = {}
+    interrupted_queries = 0
     with httpx.Client(timeout=25, headers={"User-Agent": "ITVacancyAnalyzer-Educational/0.4"}) as client:
         with ThreadPoolExecutor(max_workers=3) as pool:
-            for accepted in pool.map(fetch_query, searches):
+            for accepted, interrupted in pool.map(fetch_query, searches):
                 merged.update(accepted)
+                interrupted_queries += interrupted
+    if interrupted_queries:
+        raise IncompleteTrudvsemFetch(list(merged.values()), interrupted_queries)
     return list(merged.values())
-
-
-def fetch_habr(fetched_at: str) -> list[dict]:
-    response = httpx.get(RSS_URL, timeout=25, follow_redirects=True)
-    response.raise_for_status()
-    return normalize_habr(response.content, fetched_at)
-
-
-def fetch_hh(fetched_at: str, days: int) -> list[dict]:
-    if not settings.hh_access_token:
-        raise ValueError("укажи токен приложения hh.ru в HH_ACCESS_TOKEN")
-    headers = {
-        "User-Agent": "ITVacancyAnalyzer-Educational/0.4",
-        "Authorization": f"Bearer {settings.hh_access_token}",
-    }
-    try:
-        with httpx.Client(base_url=HH_API_URL, timeout=25, headers=headers) as client:
-            return fetch_hh_vacancies(client, fetched_at, days)
-    except httpx.HTTPStatusError as exc:
-        if exc.response.status_code in (401, 403):
-            raise ValueError("API hh.ru отклонил доступ, проверь токен приложения и его разрешения") from None
-        raise
 
 
 def save_batch(batch: dict, allow_older: bool = False):
@@ -153,14 +143,25 @@ def refresh_sources(chosen, args, *, force=False) -> list[str]:
                 if sync_day == now.astimezone(MOSCOW_TIMEZONE).date():
                     print(f"{source} · база уже обновлялась сегодня")
                     continue
-            if key == "trudvsem":
-                jobs = fetch_jobs(args.query, stamp, args.pages, args.days)
-            elif key == "hh":
-                jobs = fetch_hh(stamp, args.days)
-            else:
-                jobs = fetch_habr(stamp)
+            jobs = fetch_jobs(args.query, stamp, args.pages, args.days)
             save_batch({"source": source, "fetched_at": stamp, "jobs": jobs})
         except IMPORT_ERRORS as exc:
+            if isinstance(exc, IncompleteTrudvsemFetch) and exc.jobs:
+                try:
+                    saved = replace_source(
+                        settings.db_path, source, exc.jobs, stamp, reject_older=True, merge_partial=True,
+                    )
+                except IMPORT_ERRORS as storage_error:
+                    exc = storage_error
+                else:
+                    if saved:
+                        print(
+                            f"{source} · частичное обновление: получено {len(exc.jobs)} карточек, "
+                            f"прервано запросов: {exc.interrupted_queries}. Прежние записи сохранены."
+                        )
+                    else:
+                        print(f"{source} · уже есть снимок с более поздней датой")
+                    continue
             failed.append(source)
             print(f"{source} · обновление не выполнено, сохранён предыдущий снимок ({exc})")
     return failed
@@ -176,7 +177,7 @@ def main():
     parser.add_argument("--pages", type=int, choices=range(1, 101), default=60, metavar="1–100",
                         help="Страниц на запрос к «Работе России» (по умолчанию 60)")
     parser.add_argument("--days", type=int, choices=range(1, 366), default=365, metavar="1–365",
-                        help="Глубина поиска для «Работы России» и hh.ru (по умолчанию 365 дней)")
+                        help="Глубина поиска для «Работы России» (по умолчанию 365 дней)")
     parser.add_argument("--force", action="store_true", help="Обновить сразу или восстановить старый снимок")
     args = parser.parse_args()
     init_db(settings.db_path)
@@ -192,12 +193,7 @@ def main():
         return
 
     source = args.source or ("all" if args.watch else "trudvsem")
-    if source == "all":
-        chosen = [key for key in ONLINE if key != "hh" or settings.hh_access_token]
-        if not settings.hh_access_token:
-            print("hh.ru · для обновления через API нужен HH_ACCESS_TOKEN")
-    else:
-        chosen = [source]
+    chosen = list(ONLINE) if source == "all" else [source]
     if args.watch:
         print("Автообновление запущено. Остановка через Ctrl+C.")
         try:

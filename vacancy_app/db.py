@@ -83,8 +83,10 @@ def corpus_revision(path: Path) -> int:
         return con.execute("SELECT version FROM corpus_revision WHERE id=1").fetchone()[0]
 
 
-def replace_source(path: Path, source: str, jobs: list[dict], fetched_at: str, *, reject_older=False) -> bool:
-    """Replace one source atomically, retaining a more recent snapshot when asked."""
+def replace_source(
+    path: Path, source: str, jobs: list[dict], fetched_at: str, *, reject_older=False, merge_partial=False,
+) -> bool:
+    """Replace a complete source snapshot or merge the records from a partial fetch."""
     if not jobs:
         raise ValueError(f"{source}: нет IT-вакансий; предыдущая база сохранена")
     if any(not is_russian_record(job) or job.get("source") != source for job in jobs):
@@ -96,10 +98,18 @@ def replace_source(path: Path, source: str, jobs: list[dict], fetched_at: str, *
             last = con.execute("SELECT synced_at FROM sync_log WHERE source=?", (source,)).fetchone()
             if last and sync_timestamp(last["synced_at"]) > sync_timestamp(fetched_at):
                 return False
-        con.execute("DELETE FROM vacancies WHERE source=?", (source,))
+        if not merge_partial:
+            con.execute("DELETE FROM vacancies WHERE source=?", (source,))
         columns = ",".join(VACANCY_COLUMNS)
         placeholders = ",".join("?" for _ in VACANCY_COLUMNS)
         for job in jobs:
+            if merge_partial:
+                current = con.execute(
+                    "SELECT fetched_at FROM vacancies WHERE id=? AND source=?", (job["id"], source),
+                ).fetchone()
+                if current and sync_timestamp(current["fetched_at"]) > sync_timestamp(job["fetched_at"]):
+                    continue
+                con.execute("DELETE FROM vacancies WHERE id=? AND source=?", (job["id"], source))
             con.execute(
                 f"INSERT INTO vacancies ({columns}) VALUES ({placeholders})",
                 [job[column] for column in VACANCY_COLUMNS],
@@ -112,7 +122,14 @@ def replace_source(path: Path, source: str, jobs: list[dict], fetched_at: str, *
                 con.execute("INSERT INTO chunks(vacancy_id,text) VALUES (?,?)", (job["id"], text))
                 if start + 160 >= len(words):
                     break
-        con.execute("INSERT OR REPLACE INTO sync_log VALUES (?,?,?)", (source, fetched_at, len(jobs)))
+        if merge_partial:
+            # Keep the last complete timestamp so the next watch cycle can retry.
+            con.execute(
+                "UPDATE sync_log SET records=(SELECT count(*) FROM vacancies WHERE source=?) WHERE source=?",
+                (source, source),
+            )
+        else:
+            con.execute("INSERT OR REPLACE INTO sync_log VALUES (?,?,?)", (source, fetched_at, len(jobs)))
         # Remove legacy international data only after a valid import succeeds.
         con.execute("DELETE FROM vacancies WHERE country_code != 'RU' OR region_code = ''")
         con.execute("DELETE FROM sync_log WHERE source NOT IN (SELECT DISTINCT source FROM vacancies)")
