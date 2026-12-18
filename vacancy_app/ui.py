@@ -1,3 +1,5 @@
+"""Форма поиска Gradio и формирование карточек вакансий."""
+
 import json
 from base64 import b64encode
 from html import escape
@@ -33,6 +35,7 @@ SCROLL_TO_RESULTS = """() => {
 
 
 def bot_avatar():
+    """Вернуть HTML аватара, если его файл доступен."""
     path = ROOT / "assets/bot-avatar.png"
     if not path.is_file():
         return ""
@@ -41,6 +44,7 @@ def bot_avatar():
 
 
 def render_result(result, profile=""):
+    """Сформировать HTML выдачи с карточками и уведомлениями."""
     if not result.hits:
         summary = f"{result.summary} {result.notice}".strip()
         return f'<p class="result-state" role="status">{escape(summary)}</p>'
@@ -91,12 +95,14 @@ def render_result(result, profile=""):
 
 
 def create_ui(service: VacancyService):
+    """Собрать форму и подключить обработчики поиска."""
     limiter = LLMLimiter()
     cfg = service.settings
     ready_ai = bool(cfg.openrouter_key and cfg.llm_model and cfg.bot_token and cfg.allow_public_llm)
     avatar = bot_avatar()
 
     def corpus_info():
+        """Подготовить сведения о загруженном корпусе и удалёнке."""
         index = service.retriever
         header = f'''<header class="search-header">
           <div class="heading-row">{avatar}<h1>Подбор IT-вакансий</h1></div>
@@ -111,12 +117,14 @@ def create_ui(service: VacancyService):
         return header, f"{info}\n\nАктуальность вакансии проверь по ссылке в карточке.", has_remote
 
     def show_corpus_info():
+        """Вернуть обновления элементов формы после загрузки корпуса."""
         header, info, has_remote = corpus_info()
         return header, info, gr.update(visible=has_remote)
 
     initial_header, initial_info, initial_has_remote = corpus_info()
 
     def enable_ai_switch(init_data):
+        """Разрешить переключатель ИИ после проверки данных Telegram."""
         try:
             verify_init_data(init_data, cfg.bot_token)
         except (ValueError, KeyError, TypeError):
@@ -124,6 +132,7 @@ def create_ui(service: VacancyService):
         return gr.update(interactive=True, info="ИИ получит запрос, указанные навыки и фрагменты вакансий.")
 
     def run(query, profile, level, remote, location, use_llm, init_data):
+        """Проверить доступ к AI и выполнить поиск по полям формы."""
         query, profile, location = query or "", profile or "", location or ""
         ranked = bool(query.strip() or profile.strip())
         notice = ""
@@ -220,6 +229,7 @@ def create_ui(service: VacancyService):
 
 
 def ui_assets():
+    """Подготовить тему, CSS и JavaScript для Gradio."""
     css = (ROOT / "assets/style.css").read_text(encoding="utf-8")
     return dict(
         theme=gr.themes.Soft(primary_hue="teal", neutral_hue="slate"),

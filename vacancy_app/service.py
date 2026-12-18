@@ -1,3 +1,5 @@
+"""Общий сервис подбора вакансий для интерфейса и консоли."""
+
 from dataclasses import dataclass
 from threading import Lock
 
@@ -10,6 +12,7 @@ from .retrieval import Hit, Retriever
 
 @dataclass
 class SearchResult:
+    """Карточки, сводка, необязательное объяснение и уведомление."""
     hits: list[Hit]
     summary: str
     ai: dict | None = None
@@ -17,7 +20,9 @@ class SearchResult:
 
 
 class VacancyService:
+    """Координирует обновление индекса, поиск и объяснения."""
     def __init__(self, settings):
+        """Подготовить SQLite и загрузить начальный индекс."""
         self.settings = settings
         self._lock = Lock()
         init_db(settings.db_path)
@@ -26,6 +31,7 @@ class VacancyService:
 
     @property
     def retriever(self) -> Retriever:
+        """Вернуть индекс и перестроить его при изменении ревизии базы."""
         with self._lock:
             cfg = self.settings
             revision = corpus_revision(cfg.db_path)
@@ -35,6 +41,7 @@ class VacancyService:
             return self._retriever
 
     def search(self, query, profile="", level="all", remote_only=False, location="", use_llm=False):
+        """Выполнить поиск и при необходимости запросить объяснение."""
         hits = self.retriever.search(query, profile, level, remote_only, location)
         if not hits:
             return SearchResult([], "В этой базе подходящих вакансий не найдено. Попробуй изменить запрос или фильтры.")

@@ -1,3 +1,5 @@
+"""Проверки веб-формы, подписи и команд Telegram."""
+
 import hashlib
 import hmac
 import json
@@ -17,6 +19,7 @@ from vacancy_app.telegram_auth import verify_init_data
 
 @pytest.fixture
 def web_client(monkeypatch, bundled_db):
+    """Открыть тестовое веб-приложение с временной базой."""
     settings = replace(
         Settings(), db_path=bundled_db, backend="tfidf", bot_token="",
         openrouter_key="", llm_model="", allow_public_llm=False,
@@ -53,6 +56,7 @@ def submit_search_form(client, *, query="", profile="", remote_only=False):
 
 
 def test_snapshot_to_website_to_skill_tip(web_client, bundled_db):
+    """Проверить сценарий от снимка до подсказки на сайте."""
     home = web_client.get("/", follow_redirects=False)
     assert home.status_code == 307 and home.headers["location"] == "/app/"
     assert web_client.get("/app/").status_code == 200
@@ -75,6 +79,7 @@ def test_snapshot_to_website_to_skill_tip(web_client, bundled_db):
 
 
 def signed_init_data(token="test-token", auth_date=1000):
+    """Сформировать подписанные данные тестового бота."""
     data = {"auth_date": str(auth_date), "user": json.dumps({"id": 123})}
     check = "\n".join(f"{key}={value}" for key, value in sorted(data.items()))
     key = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
@@ -83,6 +88,7 @@ def signed_init_data(token="test-token", auth_date=1000):
 
 
 def test_telegram_signature_tampering_and_expiration():
+    """Проверить валидную, изменённую и просроченную подписи."""
     raw = signed_init_data()
     assert verify_init_data(raw, "test-token", now=1100) == 123
     with pytest.raises(ValueError):
@@ -92,7 +98,9 @@ def test_telegram_signature_tampering_and_expiration():
 
 
 def test_bot_start_help_search_prompt_and_group_filter(monkeypatch):
+    """Проверить команды бота, кнопку и фильтрацию групп."""
     class EndPolling(Exception):
+        """Остановить тестовый цикл получения обновлений."""
         pass
 
     url = "https://example.com/app/"
@@ -103,6 +111,7 @@ def test_bot_start_help_search_prompt_and_group_filter(monkeypatch):
     offsets = []
 
     def respond(request):
+        """Вернуть тестовый ответ Bot API по методу запроса."""
         method = request.url.path.rsplit("/", 1)[-1]
         payload = json.loads(request.content)
         calls.append((method, payload))
@@ -124,6 +133,7 @@ def test_bot_start_help_search_prompt_and_group_filter(monkeypatch):
     client_type = httpx.AsyncClient
 
     def open_test_client(**kwargs):
+        """Создать HTTP-клиент с тестовым транспортом."""
         return client_type(transport=httpx.MockTransport(respond), **kwargs)
 
     monkeypatch.setattr(httpx, "AsyncClient", open_test_client)

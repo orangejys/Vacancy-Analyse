@@ -1,3 +1,5 @@
+"""Загрузить корпус и подготовить поисковый индекс."""
+
 from vacancy_app.config import settings
 from vacancy_app.retrieval import Retriever
 

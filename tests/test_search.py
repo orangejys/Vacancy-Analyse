@@ -1,3 +1,5 @@
+"""Проверки фильтров и гибридного ранжирования."""
+
 import numpy as np
 import pytest
 
@@ -5,6 +7,7 @@ from vacancy_app.retrieval import Retriever
 
 
 def test_hard_filters_and_no_relevant_results(db):
+    """Проверить фильтры и пустой ответ на нерелевантный запрос."""
     retriever = Retriever(db)
     remote_hits = retriever.search("", remote_only=True)
     assert [hit.job["id"] for hit in remote_hits] == ["py"]
@@ -17,11 +20,15 @@ def test_hard_filters_and_no_relevant_results(db):
 
 @pytest.fixture
 def fake_embeddings(monkeypatch):
+    """Подставить предсказуемые эмбеддинги вместо модели E5."""
     class FixedEmbeddings:
+        """Заглушка энкодера для расчёта ожидаемого рейтинга."""
         def __init__(self):
+            """Инициализировать счётчики заглушки."""
             self.index_builds = 0
 
         def encode(self, texts, **kwargs):
+            """Вернуть фиксированные векторы для запроса и фрагментов."""
             if isinstance(texts, str):
                 assert texts.startswith("query: ")
                 return np.array([1.0, 0.0])
@@ -38,6 +45,7 @@ def fake_embeddings(monkeypatch):
 
 
 def test_hybrid_ranking_combines_semantic_and_lexical_scores(db, fake_embeddings):
+    """Сверить гибридный рейтинг со взвешенной суммой."""
     query = "Python FastAPI SQL"
     lexical = Retriever(db).search(query)[0]
     hybrid = Retriever(db, backend="e5").search(query)

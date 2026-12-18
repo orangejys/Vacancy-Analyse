@@ -12,8 +12,20 @@ from urllib.parse import urlparse
 import httpx
 
 from vacancy_app.config import MOSCOW_TIMEZONE, settings
-from vacancy_app.db import VACANCY_COLUMNS, connect, init_db, replace_source, sync_timestamp
-from vacancy_app.ingest import API_URL, DEFAULT_QUERIES, SOURCE_NAME, normalize_trudvsem, safe_url
+from vacancy_app.db import (
+    VACANCY_COLUMNS,
+    connect,
+    init_db,
+    replace_source,
+    sync_timestamp,
+)
+from vacancy_app.ingest import (
+    API_URL,
+    DEFAULT_QUERIES,
+    SOURCE_NAME,
+    normalize_trudvsem,
+    safe_url,
+)
 from vacancy_app.policy import HH_SOURCE, is_russian_record
 
 SOURCES = {
@@ -27,13 +39,22 @@ WATCH_INTERVAL = 30 * 60
 IMPORT_ERRORS = (httpx.HTTPError, DatabaseError, ValueError, KeyError, TypeError, OSError, EOFError)
 
 class IncompleteTrudvsemFetch(ValueError):
+    """Хранит найденные вакансии при неполном обновлении источника."""
     def __init__(self, jobs: list[dict], interrupted_queries: int):
+        """Сохранить частичный результат и число прерванных запросов."""
         super().__init__(f"сбой сети в запросах: {interrupted_queries}")
         self.jobs = jobs
         self.interrupted_queries = interrupted_queries
 
 
 def validate_snapshot(snapshot: dict) -> list[dict]:
+    """Проверить структуру снимка, источники и идентификаторы.
+
+    >>> validate_snapshot({'schema_version': 2, 'scope': 'RU', 'sources': []})
+    Traceback (most recent call last):
+    ...
+    ValueError: В снимке нет источников
+    """
     if snapshot.get("schema_version") != 2 or snapshot.get("scope") != "RU":
         raise ValueError("Нужен российский снимок версии 2")
     batches = snapshot.get("sources")
@@ -68,6 +89,7 @@ def validate_snapshot(snapshot: dict) -> list[dict]:
 
 
 def fetch_jobs(queries: list[str] | None, fetched_at: str, pages: int = 60, days: int = 365) -> list[dict]:
+    """Загрузить страницы российского API и объединить вакансии по ID."""
     modified_from = datetime.fromisoformat(fetched_at) - timedelta(days=days)
     updated_since = modified_from.strftime("%Y-%m-%dT%H:%M:%SZ")
     earliest_posted = updated_since[:10]
@@ -76,6 +98,7 @@ def fetch_jobs(queries: list[str] | None, fetched_at: str, pages: int = 60, days
         searches.insert(0, ("Сфера информационных технологий", {"industry": "InformationTechnology"}))
 
     def get_page(params: dict):
+        """Получить страницу API с повторами при сетевых ошибках."""
         for attempt in range(3):
             try:
                 response = client.get(API_URL, params=params)
@@ -87,6 +110,7 @@ def fetch_jobs(queries: list[str] | None, fetched_at: str, pages: int = 60, days
                 sleep(2 ** attempt)
 
     def fetch_query(search: tuple[str, dict]) -> tuple[dict, bool]:
+        """Собрать вакансии для одного запроса и отметить неполную загрузку."""
         label, filters = search
         accepted = {}
         for page in range(pages):
@@ -118,6 +142,7 @@ def fetch_jobs(queries: list[str] | None, fetched_at: str, pages: int = 60, days
 
 
 def save_batch(batch: dict, allow_older: bool = False):
+    """Сохранить снимок одного источника с проверкой его даты."""
     source, stamp = batch["source"], batch["fetched_at"]
     saved = replace_source(
         settings.db_path, source, batch["jobs"], stamp, reject_older=not allow_older,
@@ -129,6 +154,7 @@ def save_batch(batch: dict, allow_older: bool = False):
 
 
 def refresh_sources(chosen, args, *, force=False) -> list[str]:
+    """Обновить выбранные источники и вернуть список сбоев."""
     failed = []
     for key in chosen:
         source = ONLINE[key]
@@ -167,6 +193,7 @@ def refresh_sources(chosen, args, *, force=False) -> list[str]:
 
 
 def main():
+    """Разобрать параметры импорта и запустить выбранный режим."""
     parser = argparse.ArgumentParser(description="Обновление базы российских IT-вакансий")
     parser.add_argument("--source", choices=[*ONLINE, "all"], help="По умолчанию trudvsem, в режиме --watch — all")
     mode = parser.add_mutually_exclusive_group()

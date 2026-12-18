@@ -1,3 +1,5 @@
+"""Выполнить поиск вакансий из командной строки."""
+
 import argparse
 
 from vacancy_app.config import settings

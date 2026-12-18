@@ -1,3 +1,5 @@
+"""Веб-интерфейс и проверка состояния сервиса."""
+
 import os
 
 os.environ.setdefault("GRADIO_ANALYTICS_ENABLED", "False")
@@ -16,11 +18,13 @@ app = FastAPI(title="IT Vacancy Analyzer", docs_url=None, redoc_url=None, openap
 
 @app.get("/")
 def home():
+    """Перенаправить посетителя на веб-интерфейс."""
     return RedirectResponse("/app/")
 
 
 @app.get("/health")
 def health():
+    """Вернуть количество вакансий и режим поиска."""
     return {"status": "ok", "vacancies": len(service.retriever.jobs), "backend": settings.backend}
 
 

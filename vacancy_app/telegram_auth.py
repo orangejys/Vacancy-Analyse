@@ -1,3 +1,5 @@
+"""Проверка Telegram initData и квоты AI-объяснений."""
+
 import hashlib
 import hmac
 import json
@@ -34,12 +36,14 @@ def verify_init_data(raw: str, bot_token: str, now=None) -> int:
 class LLMLimiter:
     """Demo guard: 3 requests/minute/user, 100 calls/day/process total."""
     def __init__(self):
+        """Подготовить счётчики запросов и блокировку."""
         self.users = defaultdict(deque)
         self.day = None
         self.total = 0
         self.lock = Lock()
 
     def take(self, user_id):
+        """Учесть запрос пользователя или сообщить о превышении квоты."""
         now = time.time()
         with self.lock:
             day = int(now // 86400)

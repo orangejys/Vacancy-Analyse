@@ -1,3 +1,5 @@
+"""Лексическое и гибридное ранжирование фрагментов вакансий."""
+
 import hashlib
 import json
 import os
@@ -16,6 +18,7 @@ from .skills import expand_query, extract_skills, required_skills
 
 @lru_cache(maxsize=1)
 def load_embedding_model(name: str):
+    """Загрузить модель эмбеддингов и настроить число потоков CPU."""
     try:
         import torch
         from sentence_transformers import SentenceTransformer
@@ -28,6 +31,7 @@ def load_embedding_model(name: str):
 
 @dataclass
 class Hit:
+    """Найденная вакансия с фрагментом, рейтингом и навыками."""
     job: dict
     snippet: str
     score: float
@@ -37,7 +41,9 @@ class Hit:
 
 
 class Retriever:
+    """Поисковый индекс корпуса и правила отбора вакансий."""
     def __init__(self, path: Path, backend="tfidf", model_name="intfloat/multilingual-e5-small"):
+        """Загрузить корпус и построить или восстановить векторы."""
         if backend not in {"tfidf", "e5"}:
             raise ValueError("RETRIEVAL_BACKEND должен быть tfidf или e5")
         self.jobs, self.chunks, self.sync = load_corpus(path)
@@ -70,6 +76,7 @@ class Retriever:
                 os.replace(temp_path, cache)
 
     def search(self, query: str, profile="", level="all", remote_only=False, location="", top_k=10) -> list[Hit]:
+        """Отобрать вакансии по запросу и фильтрам и сопоставить навыки."""
         query = (query or "").strip()
         profile = (profile or "").strip()
         location = (location or "").strip().casefold()
@@ -118,6 +125,7 @@ class Retriever:
         return hits
 
     def _rank(self, query: str, profile: str):
+        """Выдать подходящие фрагменты в порядке убывания рейтинга."""
         text = query + ("\nНавыки кандидата: " + profile if profile.strip() else "")
         query_lexical = self.vectorizer.transform([expand_query(text)])
         lexical_scores = (self.lexical_vectors @ query_lexical.T).toarray().ravel()

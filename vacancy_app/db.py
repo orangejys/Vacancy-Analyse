@@ -1,3 +1,5 @@
+"""Хранение вакансий, фрагментов и ревизии корпуса в SQLite."""
+
 import sqlite3
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -50,6 +52,7 @@ INSERT OR IGNORE INTO corpus_revision VALUES (1, 0);
 
 @contextmanager
 def connect(path: Path):
+    """Открыть SQLite, завершить транзакцию и закрыть соединение."""
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(path, timeout=30)
     connection.row_factory = sqlite3.Row
@@ -62,6 +65,7 @@ def connect(path: Path):
 
 
 def init_db(path: Path):
+    """Создать схему и обновить структуру старой базы."""
     with connect(path) as con:
         con.executescript(SCHEMA)
         # Older international databases have no country evidence. Do not mark
@@ -74,11 +78,17 @@ def init_db(path: Path):
 
 
 def sync_timestamp(value: str) -> datetime:
+    """Разобрать ISO-дату и считать дату без часового пояса временем UTC.
+
+    >>> sync_timestamp('2026-12-18T12:00:00').isoformat()
+    '2026-12-18T12:00:00+00:00'
+    """
     stamp = datetime.fromisoformat(value)
     return stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC)
 
 
 def corpus_revision(path: Path) -> int:
+    """Вернуть версию корпуса для обновления поискового индекса."""
     with connect(path) as con:
         return con.execute("SELECT version FROM corpus_revision WHERE id=1").fetchone()[0]
 
@@ -138,6 +148,7 @@ def replace_source(
 
 
 def load_corpus(path: Path):
+    """Загрузить активные вакансии, их фрагменты и сведения об обновлении."""
     init_db(path)
     with connect(path) as con:
         con.execute("BEGIN")

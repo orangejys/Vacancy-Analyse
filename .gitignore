@@ -19,3 +19,5 @@ __pycache__/
 .idea/
 .gradio/
 data/vacancies.db
+.ruff_cache
+

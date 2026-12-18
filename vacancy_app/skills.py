@@ -1,3 +1,5 @@
+"""Словарь навыков и разбор требований к вакансии."""
+
 import re
 
 # These are mentions, not an automatic list of mandatory requirements.
@@ -31,6 +33,11 @@ ALIASES = {
 
 
 def extract_skills(text: str) -> set[str]:
+    """Вернуть канонические имена технологий, упомянутых в тексте.
+
+    >>> sorted(extract_skills('Python, PyTorch, Isaac Lab'))
+    ['Isaac Lab', 'PyTorch', 'Python']
+    """
     return {
         skill for skill, names in ALIASES.items()
         if any(re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", text, re.IGNORECASE) for name in names)
@@ -54,7 +61,11 @@ OPTIONAL_OR_ALTERNATIVE = re.compile(
 
 
 def required_skills(description: str) -> set[str]:
-    """Take known technologies from explicitly named requirements sections."""
+    r"""Take known technologies from explicitly named requirements sections.
+
+    >>> sorted(required_skills('Требования: Python, SQL\nБудет плюсом:\nDocker'))
+    ['Python', 'SQL']
+    """
     result = set()
     in_requirements = False
     for line in description.splitlines():
@@ -71,6 +82,13 @@ def required_skills(description: str) -> set[str]:
 
 
 def detect_level(title: str) -> str:
+    """Определить уровень вакансии по её заголовку.
+
+    >>> detect_level('Младший разработчик')
+    'junior'
+    >>> detect_level('Ведущий программист')
+    'senior'
+    """
     if re.search(r"\b(intern|internship|trainee|junior|младш\w*|начинающ\w*|стаж\w*)\b", title, re.IGNORECASE):
         return "junior"
     if re.search(r"\b(senior|lead|principal|staff|head|architect|ведущ\w*|старш\w*|руководител\w*|архитектор\w*)\b", title, re.IGNORECASE):
@@ -81,7 +99,11 @@ def detect_level(title: str) -> str:
 
 
 def expand_query(text: str) -> str:
-    """Small transparent RU→EN vocabulary for the lexical baseline only."""
+    """Small transparent RU→EN vocabulary for the lexical baseline only.
+
+    >>> 'backend' in expand_query('бэкенд разработчик')
+    True
+    """
     terms = {
         r"аналити\w*": "data analyst analytics",
         r"данн\w*": "data",

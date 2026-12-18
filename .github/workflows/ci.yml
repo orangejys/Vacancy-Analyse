@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Ruff
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Install development dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Run Ruff
+        run: python -m ruff check .
+
+  tests:
+    name: Pytest and doctests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DB_PATH: ${{ runner.temp }}/vacancy-ci.db
+      RETRIEVAL_BACKEND: tfidf
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - name: Install project and development dependencies
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+      - name: Run tests and doctests
+        run: python -m pytest -q --doctest-modules vacancy_app scripts app.py bot.py preview.py tests

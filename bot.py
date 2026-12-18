@@ -20,12 +20,14 @@ HELP_TEXT = (
 
 
 async def main():
+    """Запустить меню и цикл получения сообщений Telegram."""
     if not settings.bot_token or urlparse(settings.mini_app_url).scheme != "https":
         raise SystemExit("Заполни TELEGRAM_BOT_TOKEN и MINI_APP_URL (HTTPS) в .env")
     base = f"https://api.telegram.org/bot{settings.bot_token}"
     keyboard = {"inline_keyboard": [[{"text": "Открыть анализатор ↗", "web_app": {"url": settings.mini_app_url}}]]}
     async with httpx.AsyncClient(timeout=40) as client:
         async def api(method, **params):
+            """Вызвать метод Bot API и вернуть поле result."""
             response = await client.post(f"{base}/{method}", json=params)
             response.raise_for_status()
             data = response.json()

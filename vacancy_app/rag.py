@@ -1,3 +1,5 @@
+"""Подготовка контекста и проверка объяснений OpenRouter."""
+
 import json
 
 import httpx
@@ -44,6 +46,11 @@ class OutputLimitError(ExplanationError):
 
 
 def requirements_excerpt(description: str) -> str:
+    r"""Выделить ограниченный по длине фрагмент требований.
+
+    >>> requirements_excerpt('Требования: Python\nОбязанности:\nРазработка')
+    'Python'
+    """
     lines = []
     in_requirements = False
     for line in description.splitlines():
@@ -60,6 +67,7 @@ def requirements_excerpt(description: str) -> str:
 
 
 def build_context(hits: list[Hit]) -> list[dict]:
+    """Собрать поля вакансий и выдержки для запроса к модели."""
     return [dict(
         id=hit.job["id"], title=hit.job["title"], company=hit.job["company"],
         location=hit.job["location"], remote=bool(hit.job["remote"]),
@@ -73,6 +81,7 @@ def build_context(hits: list[Hit]) -> list[dict]:
 
 
 def validate_answer(data: dict, hits: list[Hit]) -> dict:
+    """Проверить структуру объяснения и идентификаторы вакансий."""
     allowed = {hit.job["id"] for hit in hits}
     if not isinstance(data, dict) or not isinstance(data.get("summary"), str) or not data["summary"].strip():
         raise ExplanationError("Модель вернула ответ без итогового текста.")
@@ -93,6 +102,7 @@ def validate_answer(data: dict, hits: list[Hit]) -> dict:
 
 
 def model_answer(response: httpx.Response, max_tokens: int = MAX_OUTPUT_TOKENS) -> dict:
+    """Распаковать JSON-ответ провайдера и проверить завершение генерации."""
     try:
         payload = response.json()
     except ValueError as exc:
@@ -140,6 +150,7 @@ def model_answer(response: httpx.Response, max_tokens: int = MAX_OUTPUT_TOKENS) 
 
 
 def request_answer(payload: dict, key: str) -> dict:
+    """Отправить запрос к OpenRouter и обработать сетевые ошибки."""
     try:
         response = httpx.post(
             "https://openrouter.ai/api/v1/chat/completions",
@@ -160,6 +171,7 @@ def request_answer(payload: dict, key: str) -> dict:
 
 
 def explain(query: str, profile: str, hits: list[Hit], key: str, model: str, filters: dict) -> dict:
+    """Получить объяснение найденных вакансий и проверить результат."""
     if not hits:
         raise ExplanationError("Для объяснения нужны найденные вакансии.")
     context = build_context(hits)

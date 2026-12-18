@@ -1,38 +1,59 @@
+"""Очистка и нормализация данных источника «Работа России»."""
+
 import re
 from html.parser import HTMLParser
 from urllib.parse import urlparse
 
 
 class TextExtractor(HTMLParser):
+    """Собрать видимый текст из HTML."""
     def __init__(self):
+        """Подготовить буфер текста и состояние парсера."""
         super().__init__(convert_charrefs=True)
         self.parts = []
         self.skip = 0
 
     def handle_starttag(self, tag, attrs):
+        """Учесть открытие тега и начало скрытого блока."""
         if tag in {"script", "style"}:
             self.skip += 1
         if tag in {"p", "li", "br", "div", "h2", "h3"}:
             self.parts.append("\n")
 
     def handle_endtag(self, tag):
+        """Учесть закрытие тега или окончание скрытого блока."""
         if tag in {"script", "style"}:
             self.skip = max(0, self.skip - 1)
         if tag in {"p", "li", "div"}:
             self.parts.append("\n")
 
     def handle_data(self, data):
+        """Сохранить видимый текстовый фрагмент."""
         if not self.skip:
             self.parts.append(data)
 
 
 def plain_text(html: str) -> str:
+    """Преобразовать HTML в строки очищенного текста.
+
+    >>> plain_text('<p>Python &amp; SQL</p>')
+    'Python & SQL'
+    """
     parser = TextExtractor()
     parser.feed(html)
     return "\n".join(" ".join(line.split()) for line in "".join(parser.parts).splitlines() if line.strip())
 
 
 def safe_url(url: str) -> str:
+    """Вернуть допустимый HTTPS-адрес или вызвать ValueError.
+
+    >>> safe_url('https://hh.ru/vacancy/123')
+    'https://hh.ru/vacancy/123'
+    >>> safe_url('http://hh.ru/vacancy/123')
+    Traceback (most recent call last):
+    ...
+    ValueError: Ссылка вакансии должна быть обычным HTTPS URL
+    """
     parsed = urlparse(url)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
         raise ValueError("Ссылка вакансии должна быть обычным HTTPS URL")
@@ -63,6 +84,7 @@ RU_IT_TITLE = re.compile(
 
 
 def normalize_trudvsem(payload: dict, fetched_at: str) -> list[dict]:
+    """Преобразовать российские IT-вакансии API в записи базы."""
     from .policy import is_russian_record
     from .skills import detect_level
     if str(payload.get("status")) != "200":

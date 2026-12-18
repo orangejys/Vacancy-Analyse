@@ -1,3 +1,5 @@
+"""Настройки путей, поиска и внешних сервисов."""
+
 import os
 from dataclasses import dataclass
 from datetime import timedelta, timezone
@@ -12,6 +14,7 @@ load_dotenv(ROOT / ".env")
 
 @dataclass(frozen=True)
 class Settings:
+    """Настройки приложения, считанные из переменных окружения."""
     db_path: Path = Path(os.getenv("DB_PATH", str(ROOT / "data/vacancies.db")))
     backend: str = os.getenv("RETRIEVAL_BACKEND", "tfidf")
     embedding_model: str = "intfloat/multilingual-e5-small"
