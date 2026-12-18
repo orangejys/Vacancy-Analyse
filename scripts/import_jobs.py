@@ -26,7 +26,6 @@ ONLINE = {"trudvsem": SOURCE_NAME}
 WATCH_INTERVAL = 30 * 60
 IMPORT_ERRORS = (httpx.HTTPError, DatabaseError, ValueError, KeyError, TypeError, OSError, EOFError)
 
-
 class IncompleteTrudvsemFetch(ValueError):
     def __init__(self, jobs: list[dict], interrupted_queries: int):
         super().__init__(f"сбой сети в запросах: {interrupted_queries}")

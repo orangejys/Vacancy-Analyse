@@ -58,13 +58,13 @@ RU_IT_TITLE = re.compile(
     r"техническ.*поддержк|администратор.*баз.*данных|системн.*архитектор|системн.*инженер|сетев.*инженер|"
     r"инфокоммуникационн.*технолог|информационн.*технолог|безопасн.*разработк|\b(?:it|ит)[ -](?:специалист|инженер|архитектор)"
     r"|архитектор\s+(?:it|ит)\b|(?:внедрен|сопровождени).*программн.*обеспечени|"
-    r"devops|backend|frontend|full.?stack|software|developer|python|java|\b(?:ml|qa)\b", re.I,
+    r"devops|backend|frontend|full.?stack|software|developer|python|java|\b(?:ml|qa)\b", re.IGNORECASE,
 )
 
 
 def normalize_trudvsem(payload: dict, fetched_at: str) -> list[dict]:
-    from .skills import detect_level
     from .policy import is_russian_record
+    from .skills import detect_level
     if str(payload.get("status")) != "200":
         raise ValueError("Работа России: API вернул ошибку")
     jobs = {}
@@ -88,7 +88,7 @@ def normalize_trudvsem(payload: dict, fetched_at: str) -> list[dict]:
         if isinstance(addresses, dict):
             addresses = [addresses]
         locations = [address.get("location", "") for address in addresses if isinstance(address, dict)]
-        city_match = re.search(r"(?:\bг\.?\s+|город\s+)([^,]+)", ", ".join(locations), re.I)
+        city_match = re.search(r"(?:\bг\.?\s+|город\s+)([^,]+)", ", ".join(locations), re.IGNORECASE)
         city = city_match.group(1).strip() if city_match else ""
         location = f"Россия, {name}" + (f", {city}" if city and city.casefold() not in name.casefold() else "")
         content = []
@@ -110,7 +110,7 @@ def normalize_trudvsem(payload: dict, fetched_at: str) -> list[dict]:
             continue
         schedule = str(row.get("schedule") or "")
         # Do not infer remote from an address or a casual mention of home office.
-        remote = int(bool(re.search(r"дистанционн|удал[её]н", schedule, re.I)))
+        remote = int(bool(re.search(r"дистанционн|удал[её]н", schedule, re.IGNORECASE)))
         salary = str(row.get("salary") or "Не указана")
         currency = str(row.get("currency") or "").casefold()
         if salary != "Не указана" and ("руб" in currency or currency in {"rub", "rur"}) and "₽" not in salary:

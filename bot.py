@@ -10,7 +10,6 @@ from vacancy_app.config import settings
 # httpx request logs contain a Telegram token in their URL; keep them disabled.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
-
 HELP_TEXT = (
     "Нажми «Открыть анализатор», чтобы найти IT-вакансии в России.\n\n"
     "В приложении введи запрос, укажи свои навыки и выбери фильтры "
