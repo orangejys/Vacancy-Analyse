@@ -1,4 +1,4 @@
-"""Run separately: python bot.py. No aiogram dependency: plain Telegram Bot API."""
+"""Без зависимости от aiogram: используется обычный Telegram Bot API."""
 import asyncio
 import logging
 from urllib.parse import urlparse
