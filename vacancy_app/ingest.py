@@ -131,7 +131,6 @@ def normalize_trudvsem(payload: dict, fetched_at: str) -> list[dict]:
         if not description:
             continue
         schedule = str(row.get("schedule") or "")
-        # Do not infer remote from an address or a casual mention of home office.
         remote = int(bool(re.search(r"дистанционн|удал[её]н", schedule, re.IGNORECASE)))
         salary = str(row.get("salary") or "Не указана")
         currency = str(row.get("currency") or "").casefold()

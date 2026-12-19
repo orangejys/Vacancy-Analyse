@@ -68,8 +68,6 @@ def init_db(path: Path):
     """Создать схему и обновить структуру старой базы."""
     with connect(path) as con:
         con.executescript(SCHEMA)
-        # Older international databases have no country evidence. Do not mark
-        # their rows as RU just because the user upgraded the code.
         columns = {row[1] for row in con.execute("PRAGMA table_info(vacancies)")}
         for field in ("country_code", "region_code"):
             if field not in columns:
@@ -96,7 +94,7 @@ def corpus_revision(path: Path) -> int:
 def replace_source(
     path: Path, source: str, jobs: list[dict], fetched_at: str, *, reject_older=False, merge_partial=False,
 ) -> bool:
-    """Replace a complete source snapshot or merge the records from a partial fetch."""
+    """Замените полный исходный снимок или объедините записи из частичной выборки."""
     if not jobs:
         raise ValueError(f"{source}: нет IT-вакансий; предыдущая база сохранена")
     if any(not is_russian_record(job) or job.get("source") != source for job in jobs):
@@ -125,7 +123,6 @@ def replace_source(
                 [job[column] for column in VACANCY_COLUMNS],
             )
             prefix = f"{job['title']} | {job['company']} | {job['location']} | {job['level']}\n"
-            # Overlapping passages keep a requirement near a passage boundary.
             words = job["description"].split()
             for start in range(0, max(1, len(words)), 128):
                 text = prefix + " ".join(words[start:start + 160])
@@ -133,14 +130,12 @@ def replace_source(
                 if start + 160 >= len(words):
                     break
         if merge_partial:
-            # Keep the last complete timestamp so the next watch cycle can retry.
             con.execute(
                 "UPDATE sync_log SET records=(SELECT count(*) FROM vacancies WHERE source=?) WHERE source=?",
                 (source, source),
             )
         else:
             con.execute("INSERT OR REPLACE INTO sync_log VALUES (?,?,?)", (source, fetched_at, len(jobs)))
-        # Remove legacy international data only after a valid import succeeds.
         con.execute("DELETE FROM vacancies WHERE country_code != 'RU' OR region_code = ''")
         con.execute("DELETE FROM sync_log WHERE source NOT IN (SELECT DISTINCT source FROM vacancies)")
         con.execute("UPDATE corpus_revision SET version = version + 1 WHERE id=1")

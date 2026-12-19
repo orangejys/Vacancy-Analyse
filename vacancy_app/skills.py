@@ -2,7 +2,6 @@
 
 import re
 
-
 ALIASES = {
     "Python": ["python", "питон"], "SQL": ["sql"],
     "PostgreSQL": ["postgresql", "postgres"], "Java": ["java"],
